@@ -42,14 +42,14 @@ end
 %+ 'all'  --> procesing all iterations
 
 %%% MEG Deprecieated functions (Failsafe for now
-if ~rc.eeg 
-    Unsure_only = 0;        %analyse only labels that were left unsure DEPRECEATED
-    classification_threshold = 0.5;
-    model_type = 'if';% Model type: DEPRECIATED! Model should always use "if" 
 
-    if ~isfield(rc, "verbosity"); Verbosity = 0; else; Verbosity = rc.verbosity;  end
-    if ~isfield(rc, "valid"); Validation = 0; else; Validation = rc.valid;  end
-end
+Unsure_only = 0;        %analyse only labels that were left unsure DEPRECEATED
+classification_threshold = 0.5;
+model_type = 'if';% Model type: DEPRECIATED! Model should always use "if" 
+if ~isfield(rc, "verbosity"); Verbosity = 0; else; Verbosity = rc.verbosity;  end
+if ~isfield(rc, "valid"); Validation = 0; else; Validation = rc.valid;  end
+
+
 
 %% %----> load data  and prepare structures <----
 
@@ -74,7 +74,7 @@ end
 clear data_all_arj data_all_ica1 data_all_ica2
 
 if ~exist('begId'); begId=1; end
-clear channels code_dir Cx_image seg.demean detect_flank e event_type rc.expFolder i j k chan.layout_type limit_ch load_file m_art_padding m_flt_padding m_hp m_lp m_ord m_th m_trl_padding m_type artifactFolder rc.analysisName filter import_ref_chan infile_all plot_chan_var recodeFn rc.save_artf rc.save_ica1 th_ch topo_z_value_th trig_list useParallel bdfFolder  tr_z_value_th
+clear channels code_dir Cx_image seg.demean detect_flank e event_type i j k chan.layout_type limit_ch load_file m_art_padding m_flt_padding m_hp m_lp m_ord m_th m_trl_padding m_type artifactFolder filter import_ref_chan infile_all plot_chan_var recodeFn th_ch topo_z_value_th trig_list useParallel bdfFolder  tr_z_value_th
 
 
 %%% Parallel pool init:
@@ -142,8 +142,9 @@ if strcmp(Mode,'class') % Parfor for DS only on Classification
                 [tables_all{ds}, stats_all{ds}] = sc_5_ds_classify(infile, ds, rc, chan, ica, seg, ...
                     currentFolder, progressfile, Data_volume, Mode, Mods);
             else
+                pf_meg = fullfile(rc.tmpDir, sprintf('meg_progress_ds%03d.txt', ds));  % Sham for DS, since it is handled by the Queue
                 [tables_all{ds},stats_all{ds}] = sc_5_ds_classify_meg(infile, ds, rc, chan, ica, seg, ...
-                    currentFolder,progressfile, Data_volume, classification_threshold, Mode, Unsure_only, Validation, Verbosity, model_type);
+                    currentFolder,pf_meg, Data_volume, classification_threshold, Mode, Unsure_only, Validation, 0, model_type);
             end
             send(q, struct('ok', true,  'dsname', dsn, 'ds', ds, 'msg', ''));
         catch ME % Logging ICA Class Failed
@@ -179,6 +180,9 @@ for ds = 1:nDS
         prob_values_all = [prob_values_all; classif_table{iter}.prob_values];
     end
 end
+%% save 
+save(fullfile(currentFolder,"classif_table.mat"),'classif_table_all','-v7.3');  % '-v6' v6 added for speedup
+save(fullfile(currentFolder,"ica2stat.mat"),'ica2stat','-v7.3');  % '-v6' v6 added for speedup
 
 % if ~isempty(gcp('nocreate'))
 %     pctRunOnAll addpath('/opt/MATbox/emegs3.3/emegs2dLib')
@@ -186,9 +190,6 @@ end
 %     addpath('/opt/MATbox/emegs3.3/emegs2dLib')
 % end
 
-%% save 
-save(fullfile(currentFolder,"classif_table.mat"),'classif_table_all','-v7.3');  % '-v6' v6 added for speedup
-save(fullfile(currentFolder,"ica2stat.mat"),'ica2stat','-v7.3');  % '-v6' v6 added for speedup
 
 
 fid = fopen(progressfile, 'a+');
