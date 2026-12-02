@@ -243,7 +243,7 @@ if rc.stop ==3 || rc.stop == 4 || rc.stop == 5;    disp('Requested ICA stages co
 if rc.load <= 6
 %     poolobj = gcp('nocreate'); if ~isempty(poolobj);  delete(poolobj); end   % see above; problem with parfor topoplot and running workers
     if rc.meg %MD  FIXME: - TEMPORARY SOLLUTION - an Old processing way for MEG data
-        sc_5_CLASSIFICATION_ICA_old;
+        sc_5_CLASSIFICATION_ICA;
     else
         sc_5_CLASSIFICATION_ICA;
     end

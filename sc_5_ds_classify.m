@@ -321,6 +321,7 @@ function [classif_table_iters,ica2stat] = sc_5_ds_classify(infile, ds, rc, chan,
             if isfield(rc,'classExecEnv'), execEnv = rc.classExecEnv; else, execEnv = 'cpu'; end
 
             hasDL = license('test','Neural_Network_Toolbox') && ~isempty(ver('nnet'));
+            %%
             if hasDL                                        % lLocal, if DL toolbox
                 predictions_images   = predict(convModel.Model_Net, ims, 'MiniBatchSize',64, 'ExecutionEnvironment',execEnv);
                 predictions_features = predict(featModel.Model_Net, featureMatrix_Complete, 'ExecutionEnvironment',execEnv);
@@ -333,7 +334,8 @@ function [classif_table_iters,ica2stat] = sc_5_ds_classify(infile, ds, rc, chan,
                 if ispc
                     cmd = sprintf('"%s" "%s" "%s" "%s" "%s"', dlExe, tmpIn, tmpOut, Mods.modelFile);   % Windows:
                 else
-                    sprintf('GLIBC_TUNABLES=glibc.rtld.execstack=2 "%s" "%s" "%s" "%s"', dlExe, matlabroot, tmpIn, tmpOut, Mods.modelFile);   % Linux: run_sc_classify_predict.sh <MCR> args
+                        cmd = sprintf('GLIBC_TUNABLES=glibc.rtld.execstack=2 "%s" "%s" "%s" "%s" "%s"', ...
+                  dlExe, matlabroot, tmpIn, tmpOut, Mods.modelFile);
                 end
 
                 [st, out] = system(cmd);
@@ -343,7 +345,7 @@ function [classif_table_iters,ica2stat] = sc_5_ds_classify(infile, ds, rc, chan,
                 predictions_images   = R.pImg;
                 predictions_features = R.pFeat;
             end
-
+%%
             % predictions_images = predict(convModel.Model_Net,ims,'MiniBatchSize',64,'ExecutionEnvironment',execEnv);
             % predictions_features = predict(featModel.Model_Net,featureMatrix_Complete, 'ExecutionEnvironment',execEnv);
             % prob_values = (predictions_images*convScaling+ predictions_features*featScaling)/(convScaling+featScaling); 
