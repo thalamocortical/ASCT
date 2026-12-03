@@ -75,7 +75,14 @@ if ~isempty(rc.mriRawFolder)   % calls function only for individual realistic mo
         for ds = 1:length(mrisubj)
             mripath = char(fullfile( rc.expFolder, rc.mriRawFolder, mrisubj{ds}));
             scpath = fullfile(mripath, 'SC');
-            sc_createSrcModel(rc, char(mrisubj(ds)))
+            if isfield(rc,'multiverseIsolatedLeadfield') && rc.multiverseIsolatedLeadfield
+                assert(isfile(fullfile(scpath,'sourcemodel_indiv_acpc.mat')) && ...
+                    isfile(fullfile(scpath,'headmodel_indiv_acpc.mat')), ...
+                    'ASCT:M2:MissingIndividualModel', ...
+                    'Individual model missing in %s. Build it with a separate singleverse first.',scpath);
+            else
+                sc_createSrcModel(rc, char(mrisubj(ds)))
+            end
         end
     % end
 else

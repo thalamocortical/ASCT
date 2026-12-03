@@ -3,22 +3,28 @@ function sc_8_CONN(rc, seg, design, loc, mv, begId, endId)
 %% loadfiles
 
 currentSIGROIfolder = rc.analysisFolder;
-if isfield(rc, 'sigroiName')   %in case the data to conn are taken from different dir
-    currentSIGROIfolder = fullfile(currentSIGROIfolder, rc.analysisName, rc.sigroiName);
+if isfield(rc, 'sigroiName') && ~isempty(rc.sigroiName)
+    % Reuse STEP9 signals from an existing analysis when varying only STEP10.
+    % The previous path accidentally duplicated rc.analysisName.
+    currentSIGROIfolder = fullfile(rc.expFolder, rc.sigroiName);
 end
 
-mv.ntrls = [];          % no of trials - auto determinead
-mv.format = 6;          % 6: mat file
+mv.ntrls = [];       % no of trials - auto determinead
+mv.format = 6;       % 6: mat file
 mv.pautoflag = 0;
-mv.incl_instant = 0;    % include instantaneous
+mv.incl_instant = 0; % include instantaneous
 mv.pord = mv.mvarOrd;
 mv.method = 1;          % AR model order estimation: 1=Yule-Walker
-mv.trial_mode = 0;      % 0 - multi-trial
+mv.trial_mode = 0;   % 0 - multi-trial
 mv.chansel = mv.chanSel;
 mv.norm1 = mv.varNorm;  % variance divide
-mv.norm0 = 0;           % rm temp mean
-mv.morm2 = 0;           % ensemble mean
-mv.diagnost = 1;        % MVAR diagnostics
+mv.norm0 = 0;        % rm temp mean
+mv.morm2 = 0;        % ensemble mean
+mv.diagnost = 0;     % retain baseline MVAR diagnostics default
+if (isfield(mv,'removeERP') && mv.removeERP) || ...
+        (isfield(mv,'orderSelection') && strcmpi(mv.orderSelection,'aic'))
+    addpath(fullfile(fileparts(fileparts(mfilename('fullpath'))),'multiverse'));
+end
 if ~isfield(mv,'baseln'); mv.baseln = 0; end      % STAT estimate baseline
 if ~isfield(mv,'bootst'); mv.bootst = 0; end       % STAT bootstrap
 if ~isfield(mv,'siglev'); mv.siglev = 1; end
@@ -241,6 +247,12 @@ for dcs = 1:length(testConditions)
                 txt_to_disp = ['condition: ' num2str(cnd{1}) '; no of ROIs: ' mv.chans '; trials: ' num2str(size(sigroi_unc.(cnd{1}).signal,2) / sigroi_unc.(cnd{1}).trialen) '; trial len: '  num2str(mv.recl) ];
                 disp(txt_to_disp);
 
+                % Optional multiverse changes; preserve legacy ASCT when off.
+                if (isfield(mv,'removeERP') && mv.removeERP) || ...
+                        (isfield(mv,'orderSelection') && strcmpi(mv.orderSelection,'aic'))
+                    [mltin,mv] = asct_multiverse_prepare_mltin(mltin,mv);
+                    save(multarinfile2, 'mltin');
+                end
                 multar1m(mv);   % multar UNC
 
             end
@@ -267,13 +279,19 @@ for dcs = 1:length(testConditions)
                 txt_to_disp = ['condition: ' num2str(cnd{1}) '; no of ROIs: ' mv.chans '; trials: ' num2str(size(sigroi_lc.(cnd{1}).signal,2) / sigroi_lc.(cnd{1}).trialen) '; trial len: '  num2str(mv.recl) ];
                 disp(txt_to_disp);
 
+                % Optional multiverse changes; preserve legacy ASCT when off.
+                if (isfield(mv,'removeERP') && mv.removeERP) || ...
+                        (isfield(mv,'orderSelection') && strcmpi(mv.orderSelection,'aic'))
+                    [mltin,mv] = asct_multiverse_prepare_mltin(mltin,mv);
+                    save(multarinfile2, 'mltin');
+                end
                 multar1m(mv);   % multar LC
 
                 if rc.simStats % preparing simulation statistics
                     disp('preparing statistics data');
                     mvprev = mv; % retain original mv
-                    multarinstatfile = strrep(multarinfile, '_mltin.mat', '_stat_mltin.mat');
-                    copyfile (multarinfile, multarinstatfile);
+                    multarinstatfile = strrep(multarinfile2, '_mltin.mat', '_stat_mltin.mat');
+                    copyfile (multarinfile2, multarinstatfile);
                     mv.fname = multarinstatfile;
                     mv.bootst = 1;
                     mv.baseln = 1;
