@@ -23,9 +23,28 @@ trialRoot = fullfile(rc.expFolder, rc.analysisName, '7_SOURCEACT');
 if isfield(rc,'sigroiName') && ~isempty(rc.sigroiName)
     trialRoot = fullfile(rc.expFolder, rc.sigroiName, '7_SOURCEACT');
 end
-covRoot   = fullfile(rc.expFolder, rc.analysisName, '8_CONN', ...
-    con.conName, 'lc');
-outDir    = fullfile(rc.expFolder, rc.analysisName, '8_CONN', con.conName);
+
+% Select ROI/connectivity modality.
+% Preserve legacy behaviour by preferring LC when it is enabled.
+useLc  = isfield(con,'lc')  && con.lc  == 1;
+useUnc = isfield(con,'unc') && con.unc == 1;
+
+if useLc
+    signalMode   = 'lc';
+    trialPattern = '*_sigroi_lc.mat';
+    trialVar     = 'data_sigroi';
+elseif useUnc
+    signalMode   = 'unc';
+    trialPattern = '*_sigroi_unc.mat';
+    trialVar     = 'data_sigroi_unc';
+else
+    error('ASCT:ARSTAT:NoSignalMode', ...
+        'Neither con.lc nor con.unc is enabled.');
+end
+
+covRoot = fullfile(rc.expFolder, rc.analysisName, '8_CONN', ...
+    con.conName, signalMode);
+outDir  = fullfile(rc.expFolder, rc.analysisName, '8_CONN', con.conName);
 if ~exist(outDir, 'dir'), mkdir(outDir); end
 outCSV = fullfile(outDir, 'AR_summary.csv');
 
@@ -37,7 +56,7 @@ fprintf('Covariance root: %s\n', covRoot);
 % =====================================================================
 fprintf('\n--- Scanning %s for trial counts ---\n', trialRoot);
 
-trialFiles = dir(fullfile(trialRoot, 'DC*', 'lc', '*_sigroi_lc.mat'));
+trialFiles = dir(fullfile(trialRoot, 'DC*', signalMode, trialPattern));
 fprintf('  Found %d file(s)\n', numel(trialFiles));
 
 nT = numel(trialFiles);
@@ -50,19 +69,20 @@ keepT   = false(nT,1);
 for i = 1:nT
     fpath = fullfile(trialFiles(i).folder, trialFiles(i).name);
 
-    [parentOfLc, ~] = fileparts(trialFiles(i).folder);
-    [~, dcName]     = fileparts(parentOfLc);
+    [parentOfMode, ~] = fileparts(trialFiles(i).folder);
+    [~, dcName]       = fileparts(parentOfMode);
     dcT(i) = string(dcName);
 
-    tok = regexp(trialFiles(i).name, '^(.*)_sigroi_lc\.mat$', ...
+    tok = regexp(trialFiles(i).name, ...
+        ['^(.*)_sigroi_' signalMode '\.mat$'], ...
         'tokens', 'once');
     if ~isempty(tok), subT(i) = string(tok{1}); else, subT(i) = "unknown"; end
     fileT(i) = string(trialFiles(i).name);
 
     try
-        S = load(fpath);
-        if ~isfield(S, 'data_sigroi'), continue; end
-        ds = S.data_sigroi;
+        S = load(fpath, trialVar);
+        if ~isfield(S, trialVar), continue; end
+        ds = S.(trialVar);
 
         % Find the condition subfield that has .signal and .trialen
         subFields = fieldnames(ds);

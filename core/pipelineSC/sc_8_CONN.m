@@ -186,8 +186,8 @@ for dcs = 1:length(testConditions)
         [~, dsname, ~] = fileparts(infile_unc{ds});
         disp([' [' num2str( round(100*ds/length(infile_unc) )) '%] Loading reconstruced ROI signals [uncorrected]: ', dsname, ' - ', infile_unc{ds}] );
             load_file = infile_unc{ds};
-            tmpdata = load(load_file,'data_sigroi');
-            data_all_roi_unc{ds} = tmpdata.data_sigroi;
+            tmpdata = load(load_file,'data_sigroi_unc');
+            data_all_roi_unc{ds} = tmpdata.data_sigroi_unc;
         end
     end
 
