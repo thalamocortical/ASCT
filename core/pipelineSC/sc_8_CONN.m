@@ -254,6 +254,17 @@ for dcs = 1:length(testConditions)
                     save(multarinfile2, 'mltin');
                 end
                 multar1m(mv);   % multar UNC
+                % MMULTAR versions differ in output naming. Keep the native output and
+                % expose the canonical ASCT *_mltout.mat name for downstream stages.
+                canonicalOut = strrep(multarinfile2, '_mltin.mat', '_mltout.mat');
+                nativeOut = [multarinfile2 '_mout.mat'];
+
+                if ~isfile(canonicalOut) && isfile(nativeOut)
+                    copyfile(nativeOut, canonicalOut);
+                end
+
+                assert(isfile(canonicalOut), 'ASCT:MMULTAR:MissingOutput', ...
+                    'MMULTAR output missing: expected %s or %s', canonicalOut, nativeOut);
 
             end
 
@@ -286,7 +297,17 @@ for dcs = 1:length(testConditions)
                     save(multarinfile2, 'mltin');
                 end
                 multar1m(mv);   % multar LC
+                % MMULTAR versions differ in output naming. Keep the native output and
+                % expose the canonical ASCT *_mltout.mat name for downstream stages.
+                canonicalOut = strrep(multarinfile2, '_mltin.mat', '_mltout.mat');
+                nativeOut = [multarinfile2 '_mout.mat'];
 
+                if ~isfile(canonicalOut) && isfile(nativeOut)
+                    copyfile(nativeOut, canonicalOut);
+                end
+
+                assert(isfile(canonicalOut), 'ASCT:MMULTAR:MissingOutput', ...
+                    'MMULTAR output missing: expected %s or %s', canonicalOut, nativeOut);
                 if rc.simStats % preparing simulation statistics
                     disp('preparing statistics data');
                     mvprev = mv; % retain original mv
