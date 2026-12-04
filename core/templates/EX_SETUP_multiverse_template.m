@@ -37,7 +37,7 @@ rc.useParallel = 16;   % the number of parallel workers to launch. zero to disab
 % Your existing file paths, electrodes, ROIs, and analysis settings below
 % stay unchanged. SINGLE uses the original ASCT call; MULTI runs variants
 % using an existing singleverse analysis as the common data source.
-multiverse.mode = 'single';       % 'single' (default) or 'multi'
+multiverse.mode = 'multi';       % 'single' (default) or 'multi'
 multiverse.sourceAnalysis = 'ana1'; % folder containing completed upstream stages
 multiverse.dryRun = true;        % preview first; set false to calculate
 multiverse.maxRuns = 2;          % safety limit for number of combinations
