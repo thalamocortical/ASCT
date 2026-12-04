@@ -107,7 +107,7 @@ for d = 1:numel(dcDirs)
     f = dir(fullfile(covRoot, dcDirs(d).name, '*_mltout.mat'));
     covFiles = [covFiles; f]; %#ok<AGROW>
 end
-fprintf('  Total covariance files: %d\n', numel(covFiles));
+fprintf('  Total files: %d\n', numel(covFiles));
 
 nC = numel(covFiles);
 subC  = strings(nC,1);
@@ -115,6 +115,8 @@ dcC   = strings(nC,1);
 winC  = strings(nC,1);
 fileC = strings(nC,1);
 avgD  = nan(nC,1);
+arstable = nan(nC,1);
+arwhite = nan(nC,1);
 keepC = false(nC,1);
 
 for i = 1:nC
@@ -146,12 +148,13 @@ for i = 1:nC
 
     try
         S = load(fpath);
-        if ~isfield(S, 'ARs') || ~isfield(S.ARs, 'V') || isempty(S.ARs.V)
-            continue;
-        end
         V = S.ARs.V;
-        if ~ismatrix(V) || size(V,1) ~= size(V,2), continue; end
         avgD(i)  = mean(diag(V));
+
+        arstable(i) = S.ARs.diag.stability.stable;
+        arwhite(i) = S.ARs.diag.whiteness.valid;
+
+
         keepC(i) = true;
     catch
         continue;
@@ -167,13 +170,13 @@ keepC = dedupKeepSimple(keyC, keepC);
 A = table(subT(keepT), dcT(keepT), nTrials(keepT), ...
     'VariableNames', {'Subject','DC','nTrials'});
 
-B = table(subC(keepC), winC(keepC), dcC(keepC), avgD(keepC), ...
-    'VariableNames', {'Subject','Window','DC','avgVr'});
+B = table(subC(keepC), winC(keepC), dcC(keepC), avgD(keepC), arstable(keepC), arwhite(keepC),...
+    'VariableNames', {'Subject','Window','DC','avgVr','ARstable', 'whiteness'});
 
 T = outerjoin(B, A, 'Keys', {'Subject','DC'}, ...
     'MergeKeys', true, 'Type', 'left');
 
-T = T(:, {'Subject','Window','DC','nTrials','avgVr'});
+T = T(:, {'Subject','Window','DC','nTrials','avgVr','ARstable', 'whiteness'});
 T = sortrows(T, {'Window','Subject','DC'});
 
 T.avgVr = round(T.avgVr, 2);   % 3 decimal places
