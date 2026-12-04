@@ -1,5 +1,1 @@
-core/class_models/All_EEG.mat filter=lfs diff=lfs merge=lfs -text
-core/class_models/classification_models_ica1.mat filter=lfs diff=lfs merge=lfs -text
-core/class_models/classification_models_MEG_ER_elec.mat filter=lfs diff=lfs merge=lfs -text
-core/class_models/classification_models_MEG_ER_noelec.mat filter=lfs diff=lfs merge=lfs -text
-core/class_models/notes filter=lfs diff=lfs merge=lfs -text
+**/class_models/** filter=lfs diff=lfs merge=lfs -text
