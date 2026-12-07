@@ -1,27 +1,54 @@
-%cmdfile='wlosi_lista.txt';
-%cmdfile='files_to_process.txt';
-%cmdfile='batch_odleglosciowe9(0-45ord7).cmd';
-%cmdfile='nirscmdname2Hz_1_5-kopia.cmd'
-%cmdfile='Obrazki05.cmd'
-%cmdfile='/Users/maciejkaminski/Library/CloudStorage/GoogleDrive-Maciek.Kaminski@fuw.edu.pl/.shortcut-targets-by-id/1SvUROMCBFZFZD0w_TMsxwLa3c1WjmNTh/EEGdata_WeedTeam/00_RS/01_experimental/01_1_E0/00_raw/00_raw_mat/5ss_E0/batch_testy_E0_2.cmd'
-%cmdfile='/Users/maciejkaminski/Library/CloudStorage/GoogleDrive-Maciek.Kaminski@fuw.edu.pl/.shortcut-targets-by-id/1SvUROMCBFZFZD0w_TMsxwLa3c1WjmNTh/EEGdata_WeedTeam/procesuj.cmd';
+function batch_process_multar(cmdfile)
+% BATCH_PROCESS_MULTAR  Run MMULTAR for every line of a command file.
+%
+%   batch_process_multar(cmdfile)  - process the command file CMDFILE
+%   batch_process_multar           - process the file named in the block of
+%                                    CMDFILE assignments below, exactly the
+%                                    way this file has always worked
+%
+%   A command file holds one line per data file with the 46 parameters handed
+%   to MULTAR1M.  MMCMD prints such a file in words, reads it into a structure
+%   array and builds one from a parameter structure.
+%
+%   This was a script until now, so two things changed besides the argument:
+%   the variables it uses no longer stay in the workspace after the run, and
+%   it has to be on the path rather than merely open in the editor.  The
+%   globals it sets (DCOLOR, FRQPMAX, FVL, FVS) are unaffected, being global.
+%
+%   See also MMCMD, MULTAR1M, SAVE_BAT_LINE.
+%
+% part of the MMULTAR package (GPLv3 http://www.gnu.org/licenses/gpl-3.0.txt)
 
-%cmdfile='/Users/maciejkaminski/Data/Pfu/v4/M-Wave/work/Obrazki03a.cmd'
-% cmdfile='/Users/maciejkaminski/Documents/txt/Studenci/Paw³owska/procesuj.cmd';
-%cmdfile="/Users/maciejkaminski/Data/Klozapina/Bordzo³/klozapina-kopia.cmd";
+if nargin<1 || isempty(cmdfile)
+    % No argument: the name comes from here, as before.  The commented lines
+    % are the earlier paths, kept as they were.
+    %cmdfile='wlosi_lista.txt';
+    %cmdfile='files_to_process.txt';
+    %cmdfile='batch_odleglosciowe9(0-45ord7).cmd';
+    %cmdfile='nirscmdname2Hz_1_5-kopia.cmd'
+    %cmdfile='Obrazki05.cmd'
+    %cmdfile='/Users/maciejkaminski/Library/CloudStorage/GoogleDrive-Maciek.Kaminski@fuw.edu.pl/.shortcut-targets-by-id/1SvUROMCBFZFZD0w_TMsxwLa3c1WjmNTh/EEGdata_WeedTeam/00_RS/01_experimental/01_1_E0/00_raw/00_raw_mat/5ss_E0/batch_testy_E0_2.cmd'
+    %cmdfile='/Users/maciejkaminski/Library/CloudStorage/GoogleDrive-Maciek.Kaminski@fuw.edu.pl/.shortcut-targets-by-id/1SvUROMCBFZFZD0w_TMsxwLa3c1WjmNTh/EEGdata_WeedTeam/procesuj.cmd';
 
-% cmdfile="/Users/maciejkaminski/Data/Marta/kolejnosc3/J_all_TAK-current.cmd";
-% cmdfile="/Users/maciejkaminski/Data/Pfu/v4/M-Wave/work/very slow/calosciowe4win.cmd";
-% cmdfile="/Users/maciejkaminski/Data/Marta/kolejnosc4/J_all_TAK-current.cmd";
+    %cmdfile='/Users/maciejkaminski/Data/Pfu/v4/M-Wave/work/Obrazki03a.cmd'
+    % cmdfile='/Users/maciejkaminski/Documents/txt/Studenci/Paw³owska/procesuj.cmd';
+    %cmdfile="/Users/maciejkaminski/Data/Klozapina/Bordzo³/klozapina-kopia.cmd";
 
-% cmdfile="/Users/maciejkaminski/Data/Marta/kolejnosc5/mmcommand2.cmd";
-% cmdfile="/Users/maciejkaminski/Data/part_ref/mmcommand2.cmd";
-% cmdfile="/Users/maciejkaminski/Data/Pfu/v4/M-Wave/work/self/self.cmd";
-% cmdfile="/Users/maciejkaminski/Data/Marta/kolejnosc5/mmcommand_fn.cmd";
+    % cmdfile="/Users/maciejkaminski/Data/Marta/kolejnosc3/J_all_TAK-current.cmd";
+    % cmdfile="/Users/maciejkaminski/Data/Pfu/v4/M-Wave/work/very slow/calosciowe4win.cmd";
+    % cmdfile="/Users/maciejkaminski/Data/Marta/kolejnosc4/J_all_TAK-current.cmd";
 
-% cmdfile='/Users/maciejkaminski/Data/Pfu/v4/M-Wave/work/Obrazki03a.cmd'
-% cmdfile="/Users/maciejkaminski/Data/Marta/wszystkie odpowiedzi/kolejnosc5/mmcommand_all.cmd";
-cmdfile="/Users/maciejkaminski/Data/Pfu/v4/M-Wave/work/Obrazki05/Obrazki05_v2.cmd";
+    % cmdfile="/Users/maciejkaminski/Data/Marta/kolejnosc5/mmcommand2.cmd";
+    % cmdfile="/Users/maciejkaminski/Data/part_ref/mmcommand2.cmd";
+    % cmdfile="/Users/maciejkaminski/Data/Pfu/v4/M-Wave/work/self/self.cmd";
+    % cmdfile="/Users/maciejkaminski/Data/Marta/kolejnosc5/mmcommand_fn.cmd";
+
+    % cmdfile='/Users/maciejkaminski/Data/Pfu/v4/M-Wave/work/Obrazki03a.cmd'
+    % cmdfile="/Users/maciejkaminski/Data/Marta/wszystkie odpowiedzi/kolejnosc5/mmcommand_all.cmd";
+    % cmdfile="/Users/maciejkaminski/Data/Pfu/v4/M-Wave/work/Obrazki05/Obrazki05_v2.cmd";
+    cmdfile="/Users/maciejkaminski/Data/Pfu/komplety_BOLD_RESP_RRI_pow500s/polaczone/command.cmd";
+end
+
 
 global dcolor
 dcolor='g';
@@ -61,7 +88,7 @@ FVS = { struct('f',@podajSpectrum,'vn','spectrum'),...
     };
 
 fid=fopen(cmdfile,'rt');
-if fid~=0
+if fid>0
     % 1:filename 2:desc_filename 3:chans 4:recl 5:ntrls
     % 6:fsamp 7:fstart 8:fend 9:pord 10:method
     % 11:format 12:winlen 13:winshf 14:winnum 15:trial_mode
@@ -134,4 +161,10 @@ if fid~=0
         multar1m(mv);
         close all hidden
     end
+else
+    % FOPEN returns -1 on failure, not 0, so the old test (fid~=0) was
+    % true for a file that could not be opened and the code walked on
+    % into TEXTSCAN with an invalid stream.
+    error('batch_process_multar:cannotOpen',...
+        'cannot open command file "%s"',cmdfile);
 end
