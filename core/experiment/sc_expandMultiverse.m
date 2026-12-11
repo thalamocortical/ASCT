@@ -68,8 +68,6 @@ if nRuns > mv.policy.maxRuns
         mv.policy.maxRuns);
 end
 
-experiments = struct([]);
-
 for idx = 1:nRuns
 
     resolvedMv = mv;
@@ -118,7 +116,11 @@ for idx = 1:nRuns
     experiment.multiverse.index = idx;
     experiment.multiverse.totalRuns = nRuns;
 
-    experiments(idx) = experiment;
+    if idx == 1
+        experiments = experiment;
+    else
+        experiments(idx) = experiment;
+    end
 end
 
 end
