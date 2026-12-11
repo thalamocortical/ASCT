@@ -13,7 +13,7 @@ experiment = sc_resolveExperiment(scenario, mv, runCfg);
 sc_validateExperiment(experiment);
 
 assert(experiment.kind == "ResolvedExperiment");
-assert(experiment.schemaVersion == 1);
+assert(experiment.schemaVersion == 2);
 
 assert(experiment.scenario.id == "S033");
 assert(numel(experiment.scenario.roi.items) == 4);

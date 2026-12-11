@@ -12,64 +12,72 @@ if nargin < 3 || isempty(runCfg)
     runCfg = sc_defaultRun();
 end
 
-assert(numel(mv.factors.localization.norm) == 1, ...
-    "sc_resolveExperiment requires one localization.norm value.");
-
-assert(numel(mv.factors.localization.lambda) == 1, ...
-    "sc_resolveExperiment requires one localization.lambda value.");
-
-assert(numel(mv.factors.localization.noiseLev) == 1, ...
-    "sc_resolveExperiment requires one localization.noiseLev value.");
-
-assert(numel(mv.factors.localization.depthWeight) == 1, ...
-    "sc_resolveExperiment requires one localization.depthWeight value.");
-
-assert(numel(mv.factors.reconstruction.method) == 1, ...
-    "sc_resolveExperiment requires one reconstruction.method value.");
-
-assert(numel(mv.factors.connectivity.mvarOrd) == 1, ...
-    "sc_resolveExperiment requires one connectivity.mvarOrd value.");
-
-assert(numel(mv.factors.connectivity.varNorm) == 1, ...
-    "sc_resolveExperiment requires one connectivity.varNorm value.");
-
-assert(numel(mv.factors.connectivity.removeERP) == 1, ...
-    "sc_resolveExperiment requires one connectivity.removeERP value.");
-
-assert(numel(mv.factors.connectivity.chanSel) == 1, ...
-    "sc_resolveExperiment requires one connectivity.chanSel value.");
-
 experiment = struct();
 
 experiment.kind = "ResolvedExperiment";
-experiment.schemaVersion = 1;
+experiment.schemaVersion = 2;
 
 experiment.scenario = scenario;
 experiment.multiverse = mv;
 experiment.run = runCfg;
 
-experiment.analysis = struct();
+analysis = mv.analysis;
 
-experiment.analysis.localization = struct();
-experiment.analysis.localization.norm = mv.factors.localization.norm(1);
-experiment.analysis.localization.lambda = mv.factors.localization.lambda(1);
-experiment.analysis.localization.noiseLev = mv.factors.localization.noiseLev(1);
-experiment.analysis.localization.depthWeight = ...
-    mv.factors.localization.depthWeight(1);
+analysis.localization.norm = resolveOne( ...
+    analysis.localization.norm, ...
+    mv.factors.localization.norm, ...
+    "localization.norm");
 
-experiment.analysis.reconstruction = struct();
-experiment.analysis.reconstruction.method = ...
-    mv.factors.reconstruction.method(1);
+analysis.localization.lambda = resolveOne( ...
+    analysis.localization.lambda, ...
+    mv.factors.localization.lambda, ...
+    "localization.lambda");
 
-experiment.analysis.connectivity = struct();
-experiment.analysis.connectivity.mvarOrd = ...
-    mv.factors.connectivity.mvarOrd(1);
-experiment.analysis.connectivity.varNorm = ...
-    mv.factors.connectivity.varNorm(1);
-experiment.analysis.connectivity.removeERP = ...
-    mv.factors.connectivity.removeERP(1);
-experiment.analysis.connectivity.chanSel = ...
-    mv.factors.connectivity.chanSel(1);
+analysis.localization.noiseLev = resolveOne( ...
+    analysis.localization.noiseLev, ...
+    mv.factors.localization.noiseLev, ...
+    "localization.noiseLev");
+
+analysis.localization.depthWeight = resolveOne( ...
+    analysis.localization.depthWeight, ...
+    mv.factors.localization.depthWeight, ...
+    "localization.depthWeight");
+
+analysis.reconstruction.method = resolveOne( ...
+    analysis.reconstruction.method, ...
+    mv.factors.reconstruction.method, ...
+    "reconstruction.method");
+
+analysis.connectivity.mvarOrd = resolveOne( ...
+    analysis.connectivity.mvarOrd, ...
+    mv.factors.connectivity.mvarOrd, ...
+    "connectivity.mvarOrd");
+
+analysis.connectivity.varNorm = resolveOne( ...
+    analysis.connectivity.varNorm, ...
+    mv.factors.connectivity.varNorm, ...
+    "connectivity.varNorm");
+
+analysis.connectivity.removeERP = resolveOne( ...
+    analysis.connectivity.removeERP, ...
+    mv.factors.connectivity.removeERP, ...
+    "connectivity.removeERP");
+
+analysis.connectivity.chanSel = resolveOne( ...
+    analysis.connectivity.chanSel, ...
+    mv.factors.connectivity.chanSel, ...
+    "connectivity.chanSel");
+
+analysis.preprocessing.bandHz = resolveBand( ...
+    analysis.preprocessing.bandHz, ...
+    mv.factors.preprocessing.bandHz);
+
+analysis.preprocessing.resampleTo = resolveOne( ...
+    analysis.preprocessing.resampleTo, ...
+    mv.factors.preprocessing.resampleTo, ...
+    "preprocessing.resampleTo");
+
+experiment.analysis = analysis;
 
 experiment.id = string(scenario.id) + "__run001";
 
@@ -78,5 +86,52 @@ experiment.provenance.createdAt = datetime("now");
 experiment.provenance.matlabVersion = version;
 
 experiment.status = "planned";
+
+end
+
+
+function value = resolveOne(baseValue,factorValues,name)
+
+if isempty(factorValues)
+    value = baseValue;
+    return;
+end
+
+assert(numel(factorValues) == 1, ...
+    "sc_resolveExperiment requires zero or one %s value.", name);
+
+if iscell(factorValues)
+    value = factorValues{1};
+else
+    value = factorValues(1);
+end
+
+end
+
+
+function value = resolveBand(baseValue,factorValues)
+
+if isempty(factorValues)
+    value = baseValue;
+    return;
+end
+
+if iscell(factorValues)
+
+    assert(numel(factorValues) == 1, ...
+        "sc_resolveExperiment requires zero or one preprocessing.bandHz value.");
+
+    value = factorValues{1};
+
+elseif isnumeric(factorValues) && isequal(size(factorValues),[1 2])
+
+    value = factorValues;
+
+else
+
+    error( ...
+        "ASCT:Experiment:InvalidBand", ...
+        "preprocessing.bandHz must resolve to one [low high] pair.");
+end
 
 end
