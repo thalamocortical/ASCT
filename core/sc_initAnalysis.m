@@ -186,7 +186,9 @@ if ~isfield(rc, 'simStats'); rc.simStats = 0; end
 %     end
 % end  %if plev is determined, only the first siglevel is used
 
-rc.mriCoordsys = 'undetermined';
+if ~isfield(rc,'mriCoordsys') || isempty(rc.mriCoordsys)
+    rc.mriCoordsys = 'undetermined';
+end
 
 % check if current analysis folder uses previous stages from another folder
 rc.usePrevFolder = 0; % if stays zero, all steps use the one pointetd by rc.analysisName

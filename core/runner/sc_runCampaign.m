@@ -131,6 +131,9 @@ for s = 1:scenarioCount
     setup.rc.simMri = ...
         char(cfg.simulation.subject);
 
+    setup.rc.mriCoordsys = ...
+        char(cfg.simulation.mriCoordsys);
+
     setup.rc.mriPrefix = '';
 
     setup.rc.mriExt = char( ...
@@ -597,7 +600,7 @@ if ~isempty(roiSignals)
     startStage = max(startStage,10);
 
     fprintf( ...
-        'RESUME: reconstructed ROI signals found -> STEP10\\n');
+        'RESUME: reconstructed ROI signals found -> STEP10\n');
 
     return;
 end
@@ -616,13 +619,13 @@ if isfolder(icaFolder) && ~isempty(icaFiles)
     startStage = max(startStage,8);
 
     fprintf( ...
-        'RESUME: ICA2 found -> STEP8\\n');
+        'RESUME: ICA2 found -> STEP8\n');
 
     return;
 end
 
 fprintf( ...
-    'RESUME: no reusable baseline stage -> STEP%d\\n', ...
+    'RESUME: no reusable baseline stage -> STEP%d\n', ...
     startStage);
 
 end

@@ -51,6 +51,11 @@ cfg.simulation = struct();
 cfg.simulation.subject = ...
     "mrtlne88_0101";
 
+% Coordinate system of the raw NIfTI input.
+% Explicit value prevents FieldTrip interactive ft_determine_coordsys.
+cfg.simulation.mriCoordsys = ...
+    "scanras";
+
 %% Execution
 
 cfg.execution = struct();

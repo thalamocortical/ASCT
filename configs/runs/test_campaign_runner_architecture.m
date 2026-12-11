@@ -38,6 +38,8 @@ assert(cfg.run.pipeline.endStage == 10);
 
 assert(cfg.baseline.useParallel == 0);
 
+assert(cfg.simulation.mriCoordsys == "scanras");
+
 assert(cfg.execution.regenerateData == false);
 assert(cfg.execution.resume == true);
 assert(cfg.run.execution.resume == true);
