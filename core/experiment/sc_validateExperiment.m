@@ -48,6 +48,54 @@ if scenario.enabled
 
     edges = scenario.connectivity.edges;
 
+    % ScenarioConfig currently supports two equivalent edge representations:
+    %
+    %   struct array:
+    %       struct("from",1,"to",2,"delayMs",50,"weight",0.1)
+    %
+    %   numeric matrix:
+    %       [fromROI toROI delayMs weight]
+    %
+    % Normalize the numeric representation locally so the validation logic
+    % below has one canonical form without mutating ScenarioConfig.
+
+    if isnumeric(edges)
+
+        assert(isempty(edges) || ...
+               (ismatrix(edges) && size(edges,2) == 4), ...
+            "Numeric connectivity.edges must be an N-by-4 matrix: " + ...
+            "[fromROI toROI delayMs weight].");
+
+        assert(all(isfinite(edges(:))), ...
+            "Numeric connectivity.edges must contain only finite values.");
+
+        edgeMatrix = edges;
+
+        edges = repmat( ...
+            struct( ...
+                'from', [], ...
+                'to', [], ...
+                'delayMs', [], ...
+                'weight', []), ...
+            size(edgeMatrix,1), ...
+            1);
+
+        for edgeIndex = 1:size(edgeMatrix,1)
+
+            edges(edgeIndex).from = edgeMatrix(edgeIndex,1);
+            edges(edgeIndex).to = edgeMatrix(edgeIndex,2);
+            edges(edgeIndex).delayMs = edgeMatrix(edgeIndex,3);
+            edges(edgeIndex).weight = edgeMatrix(edgeIndex,4);
+
+        end
+
+    else
+
+        assert(isstruct(edges), ...
+            "connectivity.edges must be a struct array or an N-by-4 numeric matrix.");
+
+    end
+
     for k = 1:numel(edges)
 
         assert(ismember(edges(k).from, roiIds), ...
