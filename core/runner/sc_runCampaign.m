@@ -284,8 +284,10 @@ for s = 1:scenarioCount
             "mv_" + ...
             string(sprintf('%04d',k));
 
+        configIds = localManifestConfigIds(T);
+
         backendRow = find( ...
-            T.id == mvId);
+            configIds == mvId);
 
         assert(numel(backendRow) == 1, ...
             'ASCT:Campaign:MissingVariant', ...
@@ -341,6 +343,23 @@ for s = 1:scenarioCount
         end
 
         status(row) = "passed";
+
+        if ismember( ...
+                'gitRevision', ...
+                T.Properties.VariableNames)
+
+            gitRevisionColumn(row) = ...
+                T.gitRevision(backendRow);
+        end
+
+        if ismember( ...
+                'gitDirty', ...
+                T.Properties.VariableNames)
+
+            gitDirtyColumn(row) = ...
+                T.gitDirty(backendRow);
+        end
+
         resultFile(row) = path;
 
         fprintf( ...
@@ -583,6 +602,38 @@ end
 fprintf( ...
     'RESUME: no reusable baseline stage -> STEP%d\\n', ...
     startStage);
+
+end
+
+
+
+function ids = localManifestConfigIds(T)
+%LOCALMANIFESTCONFIGIDS Return backend variant IDs.
+%
+% Canonical ASCT real-data manifest schema:
+%
+%   configId,startStep,analysisName,status,...
+%
+% "id" is accepted only for compatibility with experimental manifests.
+
+names = T.Properties.VariableNames;
+
+if ismember('configId',names)
+
+    ids = string(T.configId);
+
+elseif ismember('id',names)
+
+    ids = string(T.id);
+
+else
+
+    error( ...
+        'ASCT:Campaign:InvalidBackendManifest', ...
+        ['Backend manifest must contain configId. ' ...
+         'Available columns: %s'], ...
+        strjoin(string(names),', '));
+end
 
 end
 

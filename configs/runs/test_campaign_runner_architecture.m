@@ -40,6 +40,7 @@ assert(cfg.baseline.useParallel == 0);
 
 assert(cfg.execution.regenerateData == false);
 assert(cfg.execution.resume == true);
+assert(cfg.run.execution.resume == true);
 
 a = S201();
 b = S202();

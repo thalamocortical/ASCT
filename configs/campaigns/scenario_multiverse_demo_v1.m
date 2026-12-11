@@ -106,7 +106,7 @@ cfg.run.pipeline.startStage = 10;
 cfg.run.pipeline.endStage = 10;
 
 cfg.run.execution.dryRun = false;
-cfg.run.execution.resume = false;
+cfg.run.execution.resume = true;
 cfg.run.execution.retryFailed = false;
 
 cfg.run.cache.enabled = true;
