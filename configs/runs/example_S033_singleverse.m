@@ -1,12 +1,15 @@
-addpath(genpath("core"));
-addpath(genpath("configs"));
+thisFile = mfilename('fullpath');
+repoRoot = fileparts(fileparts(fileparts(thisFile)));
+
+addpath(genpath(fullfile(repoRoot,'core')));
+addpath(genpath(fullfile(repoRoot,'configs')));
 
 scenario = S033();
 mv = sc_defaultMultiverse();
-run = sc_defaultRun();
+runCfg = sc_defaultRun();
 
-exp = sc_resolveExperiment(scenario, mv, run);
+experiment = sc_resolveExperiment(scenario, mv, runCfg);
 
-sc_validateExperiment(exp);
+sc_validateExperiment(experiment);
 
-disp(exp);
+disp(experiment);

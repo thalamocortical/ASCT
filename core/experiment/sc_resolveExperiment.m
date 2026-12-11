@@ -1,4 +1,4 @@
-function exp = sc_resolveExperiment(scenario, mv, run)
+function experiment = sc_resolveExperiment(scenario, mv, runCfg)
 
 if nargin < 1 || isempty(scenario)
     scenario = sc_defaultScenario();
@@ -8,39 +8,75 @@ if nargin < 2 || isempty(mv)
     mv = sc_defaultMultiverse();
 end
 
-if nargin < 3 || isempty(run)
-    run = sc_defaultRun();
+if nargin < 3 || isempty(runCfg)
+    runCfg = sc_defaultRun();
 end
 
-exp = struct();
+assert(numel(mv.factors.localization.norm) == 1, ...
+    "sc_resolveExperiment requires one localization.norm value.");
 
-exp.scenario = scenario;
-exp.multiverse = mv;
-exp.run = run;
+assert(numel(mv.factors.localization.lambda) == 1, ...
+    "sc_resolveExperiment requires one localization.lambda value.");
 
-exp.analysis = struct();
+assert(numel(mv.factors.localization.noiseLev) == 1, ...
+    "sc_resolveExperiment requires one localization.noiseLev value.");
 
-exp.analysis.localization = struct();
-exp.analysis.localization.norm = mv.factors.localization.norm{1};
-exp.analysis.localization.lambda = mv.factors.localization.lambda(1);
-exp.analysis.localization.noiseLev = mv.factors.localization.noiseLev(1);
-exp.analysis.localization.depthWeight = mv.factors.localization.depthWeight(1);
+assert(numel(mv.factors.localization.depthWeight) == 1, ...
+    "sc_resolveExperiment requires one localization.depthWeight value.");
 
-exp.analysis.reconstruction = struct();
-exp.analysis.reconstruction.method = mv.factors.reconstruction.method{1};
+assert(numel(mv.factors.reconstruction.method) == 1, ...
+    "sc_resolveExperiment requires one reconstruction.method value.");
 
-exp.analysis.connectivity = struct();
-exp.analysis.connectivity.mvarOrd = mv.factors.connectivity.mvarOrd(1);
-exp.analysis.connectivity.varNorm = mv.factors.connectivity.varNorm(1);
-exp.analysis.connectivity.removeERP = mv.factors.connectivity.removeERP(1);
-exp.analysis.connectivity.chanSel = mv.factors.connectivity.chanSel{1};
+assert(numel(mv.factors.connectivity.mvarOrd) == 1, ...
+    "sc_resolveExperiment requires one connectivity.mvarOrd value.");
 
-exp.id = string(scenario.id) + "__run001";
+assert(numel(mv.factors.connectivity.varNorm) == 1, ...
+    "sc_resolveExperiment requires one connectivity.varNorm value.");
 
-exp.provenance = struct();
-exp.provenance.createdAt = datetime("now");
-exp.provenance.matlabVersion = version;
+assert(numel(mv.factors.connectivity.removeERP) == 1, ...
+    "sc_resolveExperiment requires one connectivity.removeERP value.");
 
-exp.status = "planned";
+assert(numel(mv.factors.connectivity.chanSel) == 1, ...
+    "sc_resolveExperiment requires one connectivity.chanSel value.");
+
+experiment = struct();
+
+experiment.kind = "ResolvedExperiment";
+experiment.schemaVersion = 1;
+
+experiment.scenario = scenario;
+experiment.multiverse = mv;
+experiment.run = runCfg;
+
+experiment.analysis = struct();
+
+experiment.analysis.localization = struct();
+experiment.analysis.localization.norm = mv.factors.localization.norm(1);
+experiment.analysis.localization.lambda = mv.factors.localization.lambda(1);
+experiment.analysis.localization.noiseLev = mv.factors.localization.noiseLev(1);
+experiment.analysis.localization.depthWeight = ...
+    mv.factors.localization.depthWeight(1);
+
+experiment.analysis.reconstruction = struct();
+experiment.analysis.reconstruction.method = ...
+    mv.factors.reconstruction.method(1);
+
+experiment.analysis.connectivity = struct();
+experiment.analysis.connectivity.mvarOrd = ...
+    mv.factors.connectivity.mvarOrd(1);
+experiment.analysis.connectivity.varNorm = ...
+    mv.factors.connectivity.varNorm(1);
+experiment.analysis.connectivity.removeERP = ...
+    mv.factors.connectivity.removeERP(1);
+experiment.analysis.connectivity.chanSel = ...
+    mv.factors.connectivity.chanSel(1);
+
+experiment.id = string(scenario.id) + "__run001";
+
+experiment.provenance = struct();
+experiment.provenance.createdAt = datetime("now");
+experiment.provenance.matlabVersion = version;
+
+experiment.status = "planned";
 
 end
