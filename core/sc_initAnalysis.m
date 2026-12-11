@@ -15,8 +15,14 @@ if ~isfield(rc,'scan'); rc.scan = 0; end
 
 if rc.scan
     if ~isfield(con, 'conName')
-        con.conName = scansim.conName;
-        if scansim.iter > 1
+        assert(isfield(rc,'scanConName') && ...
+            strlength(string(rc.scanConName)) > 0, ...
+            'ASCT:Scan:MissingConName', ...
+            ['rc.scan=true requires rc.scanConName. ' ...
+             'sc_initAnalysis no longer reads scansim from caller workspace.']);
+
+        con.conName = char(string(rc.scanConName));
+        if isfield(rc,'scanIteration') && rc.scanIteration > 1
             rc.load = 10;
         end
     end
@@ -75,11 +81,19 @@ end
 
 % manage parpool
 
-if license('checkout','Distrib_Computing_Toolbox')
-    poolobj = gcp('nocreate');
-else
+if isfield(rc,'useParallel') && rc.useParallel == 0
+
     poolobj = [];
-    disp('Parallel Computing Toolbox unavailable. Running in sequence mode');
+
+else
+
+    if license('checkout','Distrib_Computing_Toolbox')
+        poolobj = gcp('nocreate');
+    else
+        poolobj = [];
+        disp('Parallel Computing Toolbox unavailable. Running in sequence mode');
+    end
+
 end
 
     if rc.useParallel>0
