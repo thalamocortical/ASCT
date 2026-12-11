@@ -245,28 +245,50 @@ for s = 1:scenarioCount
              'all variants must start at STEP10.']);
     end
 
-    fprintf( ...
-        '\nMULTIVERSE %s | %d variants\n', ...
-        scenario.id, ...
-        numel(specs));
-
-    asct_multiverse_realdata( ...
-        setup, ...
-        legacy);
-
     backendManifest = fullfile( ...
         simFolder, ...
         char(cfg.outputName + "__multiverse"), ...
         'realdata_manifest.csv');
+
+    [multiverseComplete,T] = ...
+        localCompletedMultiverseManifest( ...
+            backendManifest, ...
+            specs, ...
+            cfg.outputName, ...
+            simFolder);
+
+    if multiverseComplete
+
+        fprintf( ...
+            '\nMULTIVERSE %s already complete (%d/%d) -> REUSE\n', ...
+            scenario.id, ...
+            height(T), ...
+            numel(specs));
+
+    else
+
+        fprintf( ...
+            '\nMULTIVERSE %s | %d variants\n', ...
+            scenario.id, ...
+            numel(specs));
+
+        asct_multiverse_realdata( ...
+            setup, ...
+            legacy);
+
+    end
 
     assert(isfile(backendManifest), ...
         'ASCT:Campaign:MissingManifest', ...
         'Missing backend manifest: %s', ...
         backendManifest);
 
-    T = readtable( ...
-        backendManifest, ...
-        'TextType','string');
+    if ~multiverseComplete
+
+        T = readtable( ...
+            backendManifest, ...
+            'TextType','string');
+    end
 
     assert( ...
         height(T) == ...
@@ -605,6 +627,171 @@ fprintf( ...
 
 end
 
+
+
+
+function [tf,T] = localCompletedMultiverseManifest( ...
+        manifestFile, ...
+        specs, ...
+        outputName, ...
+        simFolder)
+%LOCALCOMPLETEDMULTIVERSEMANIFEST
+% Reuse an existing multiverse only when it is demonstrably complete and
+% corresponds exactly to the requested execution specs.
+%
+% This check intentionally ignores operational metadata such as resume,
+% retryFailed and the current Git commit. Those do not change the already
+% computed scientific result.
+%
+% Scientific identity is verified from:
+%   - variant IDs
+%   - requested changes/settings
+%   - required start step
+%   - analysis names
+%   - PASS status
+%   - actual connectivity result files
+
+tf = false;
+T = table();
+
+if ~isfile(manifestFile)
+    return;
+end
+
+try
+    T = readtable( ...
+        manifestFile, ...
+        'TextType','string');
+catch
+    return;
+end
+
+requiredColumns = { ...
+    'analysisName', ...
+    'status', ...
+    'settingsJson'};
+
+for k = 1:numel(requiredColumns)
+
+    if ~ismember( ...
+            requiredColumns{k}, ...
+            T.Properties.VariableNames)
+
+        return;
+    end
+end
+
+ids = localManifestConfigIds(T);
+
+if height(T) ~= numel(specs)
+    return;
+end
+
+for k = 1:numel(specs)
+
+    expectedId = string(specs(k).id);
+
+    row = find(ids == expectedId);
+
+    if ~isscalar(row)
+        return;
+    end
+
+    if T.status(row) ~= "passed"
+        return;
+    end
+
+    expectedAnalysis = ...
+        string(outputName) + "__" + expectedId;
+
+    if T.analysisName(row) ~= expectedAnalysis
+        return;
+    end
+
+    if ismember( ...
+            'startStep', ...
+            T.Properties.VariableNames)
+
+        if T.startStep(row) ~= specs(k).startStep
+            return;
+        end
+    end
+
+    % Compare the actual scientific factor settings.
+    expectedSettings = string( ...
+        jsonencode(specs(k).changes));
+
+    actualSettings = string( ...
+        T.settingsJson(row));
+
+    if expectedSettings ~= actualSettings
+
+        % JSON formatting/order should not invalidate identical settings.
+        try
+            expectedDecoded = ...
+                jsondecode(char(expectedSettings));
+
+            actualDecoded = ...
+                jsondecode(char(actualSettings));
+
+            if ~isequaln( ...
+                    expectedDecoded, ...
+                    actualDecoded)
+
+                return;
+            end
+        catch
+            return;
+        end
+    end
+
+    analysisFolder = fullfile( ...
+        simFolder, ...
+        T.analysisName(row));
+
+    outputs = dir(fullfile( ...
+        analysisFolder, ...
+        '8_CONN', ...
+        '**', ...
+        '*_VOID_mltout.mat'));
+
+    if isempty(outputs)
+        return;
+    end
+
+    % Validate that at least one actual output contains finite NDTF.
+    validOutput = false;
+
+    for f = 1:numel(outputs)
+
+        resultPath = fullfile( ...
+            outputs(f).folder, ...
+            outputs(f).name);
+
+        try
+            X = importdata(resultPath);
+
+            if isstruct(X) && ...
+                    isfield(X,'NDTF') && ...
+                    ~isempty(X.NDTF) && ...
+                    all(isfinite(X.NDTF(:))) && ...
+                    nnz(X.NDTF) > 0
+
+                validOutput = true;
+                break;
+            end
+        catch
+        end
+    end
+
+    if ~validOutput
+        return;
+    end
+end
+
+tf = true;
+
+end
 
 
 function ids = localManifestConfigIds(T)
