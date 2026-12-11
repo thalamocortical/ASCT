@@ -38,6 +38,9 @@ assert(cfg.run.pipeline.endStage == 10);
 
 assert(cfg.baseline.useParallel == 0);
 
+assert(cfg.execution.regenerateData == false);
+assert(cfg.execution.resume == true);
+
 a = S201();
 b = S202();
 c = S203();

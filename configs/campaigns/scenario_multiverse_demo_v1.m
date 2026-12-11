@@ -57,7 +57,11 @@ cfg.execution = struct();
 
 % true:
 % archive any old S201-S203 and regenerate from ScenarioConfig.
-cfg.execution.regenerateData = true;
+cfg.execution.regenerateData = false;
+
+% Restartable campaign:
+% completed upstream stages are reused after an interruption.
+cfg.execution.resume = true;
 
 % Final campaign must correspond to a committed configuration.
 cfg.execution.requireCleanGit = true;
