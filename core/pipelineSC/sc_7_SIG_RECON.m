@@ -203,7 +203,7 @@ for DC = 1:length(design.DC)
                 if ~strcmp(rc.dataFormat, 'itab-sim') %fixme
                     load ( fullfile(rc.expFolder, rc.mriRawFolder, mriname, 'SC', 'sourcemodel_indiv_acpc.mat'));
                 else
-                    load ('/mnt/devv/Exp/SIM/ITAB-sim-scan/0_mri/mrtlne88_0101/SC/sourcemodel_indiv_acpc.mat');
+                    load(fullfile(rc.expFolder, rc.mriRawFolder, rc.simMri, 'SC', 'sourcemodel_indiv_acpc.mat'));
                 end
 
                 if ~isfield(loc, 'indiv_coords')    % use indiv coordinates - no warping to MNI required
@@ -219,7 +219,7 @@ for DC = 1:length(design.DC)
 
                     scpath = fullfile(rc.expFolder, rc.mriRawFolder, mriname, 'SC');
                     if strcmp(rc.dataFormat, 'itab-sim') %fixme
-                        scpath = '/mnt/devv/Exp/SIM/ITAB-sim-scan/0_mri/mrtlne88_0101/SC/';
+                        scpath = fullfile(rc.expFolder, rc.mriRawFolder, rc.simMri, 'SC');
                     end
 
 

@@ -288,7 +288,14 @@ if rc.load <= 10
 
     if rc.sim  %additional functions for simulation purposes
         if ~isfield(rc, 'simStatsFn')
-            sc_simsummary(rc, seg, design, loc, con, simul, [], begId, endId);
+            % Simulation summary is optional and requires legacy `simul` metadata.
+            if rc.simStats
+                assert(exist('simul','var') == 1, ...
+                    'ASCT:Simulation:MissingSimul', ...
+                    ['rc.simStats is enabled but legacy variable `simul` is missing. ' ...
+                     'Disable rc.simStats or provide explicit simulation metadata.']);
+                sc_simsummary(rc, seg, design, loc, con, simul, [], begId, endId);
+            end
         else
             disp('Using custom stat function');
             feval(rc.simStatsFn);

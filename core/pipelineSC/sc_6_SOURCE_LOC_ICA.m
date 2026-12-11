@@ -21,7 +21,7 @@ for ds = 1:length(infile)   % to avoid repeating of MRI religm for multiple sess
     [~,dsname,~] = fileparts(infile{ds});
     dsname = char(strrep(dsname, '_ica2', ''));
     if rc.scan
-        mrisubj{ds} = scansim.mri;
+        mrisubj{ds} = rc.simMri;
     else
         mrisubj{ds} = dsname(design.idPosStart:design.idPosEnd);  % normal mode of analysis - no simulation / scan
         % mrisubj = unique(mrisubj);
@@ -104,7 +104,7 @@ if ~(rc.stop == 7)
         disp(['Processing DS: ' dsname]);
 
         if rc.scan    % simulation scan mode
-            mriname = scansim.mri;
+            mriname = rc.simMri;
         else        % normal exp mode
             mriname = dsname(design.idPosStart :design.idPosEnd);
         end
@@ -113,7 +113,7 @@ if ~(rc.stop == 7)
 
             scpath = fullfile(rc.expFolder, rc.mriRawFolder, mriname, 'SC');
             if strcmp(rc.dataFormat, 'itab-sim') %fixme
-                scpath = '/home/devv/Exp/SIM/ITAB-sim-scan/0_mri/mrtlne88_0101/SC';
+                scpath = fullfile(rc.expFolder, rc.mriRawFolder, mriname, 'SC');
             end
             disp (strcat('DS: ', mriname, '; loading head/source models...'));
             tmpload = load (fullfile(scpath, 'sourcemodel_indiv_acpc.mat'));
@@ -126,8 +126,37 @@ if ~(rc.stop == 7)
             cprintf('*blue', strcat('DS: ', mriname, '; localizing independent components...\n'));
 
 
-            tmpload = load(fullfile(scpath, 'sens_acpc'));
-            sens_acpc = tmpload.sens_acpc;
+            if strcmp(rc.dataFormat, 'itab-sim')
+                % Simulated MEG already carries the sensor geometry used
+                % by preprocessing. Reuse it and order it exactly like
+                % the precomputed leadfield instead of requiring the
+                % obsolete sens_acpc.mat realignment artifact.
+                if isfield(rc,'usePrevFolder') && rc.usePrevFolder > 0 && isfield(rc,'prevFolder')
+                    sensorRoot = rc.prevFolder;
+                else
+                    sensorRoot = rc.analysisFolder;
+                end
+
+                sensorFile = fullfile(sensorRoot, '1_PREPROCESSED', 'sensors.mat');
+                assert(isfile(sensorFile), ...
+                    'ASCT:Simulation:MissingSensors', ...
+                    'Simulation sensor geometry missing: %s', sensorFile);
+
+                tmpsens = load(sensorFile);
+                assert(isfield(tmpsens,'sens'), ...
+                    'ASCT:Simulation:InvalidSensors', ...
+                    'Variable sens missing from %s', sensorFile);
+
+                sens_acpc = tmpsens.sens;
+
+                if isfield(sourcemodel_indiv_acpc,'label')
+                    sens_acpc = sc_trim_sens( ...
+                        sourcemodel_indiv_acpc.label, sens_acpc);
+                end
+            else
+                tmpload = load(fullfile(scpath, 'sens_acpc'));
+                sens_acpc = tmpload.sens_acpc;
+            end
 
             data_icloc = sc_sourceLocalize(rc, char(infile(ds)), chan, scpath, headmodel_indiv_acpc, sourcemodel_indiv_acpc, sens_acpc, loc);
             % if rc.eeg

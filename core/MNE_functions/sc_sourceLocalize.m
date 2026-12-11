@@ -71,9 +71,21 @@ realfolder = fullfile(strrep(savefolder,'icloc',''), 'realign');
 if ~isfolder(realfolder); mkdir (realfolder); end
 
 if rc.eeg
-    sc_plot_realign(headmodel, sourcemodel, tlck.sens, fullfile(realfolder, strcat('realignment_', dsname, '.fig')))
+    % QC plotting must never abort source localization.
+    try
+        sc_plot_realign(headmodel, sourcemodel, tlck.sens, fullfile(realfolder, strcat('realignment_', dsname, '.fig')))
+    catch ME
+        warning('ASCT:RealignmentPlotSkipped', ...
+            'Skipping realignment QC plot: %s', ME.message);
+    end
 else
-    sc_plot_realign(headmodel, sourcemodel, tlck.grad, fullfile(realfolder, strcat('realignment_', dsname, '.fig')))
+    % QC plotting must never abort source localization.
+    try
+        sc_plot_realign(headmodel, sourcemodel, tlck.grad, fullfile(realfolder, strcat('realignment_', dsname, '.fig')))
+    catch ME
+        warning('ASCT:RealignmentPlotSkipped', ...
+            'Skipping realignment QC plot: %s', ME.message);
+    end
 end
 
 % LEADFIELD
