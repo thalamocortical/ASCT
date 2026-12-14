@@ -16,28 +16,34 @@ if exist('begId') && exist('endId')
     infile = infile_all(begId : endId);
 end
 
+isSimulation = ismember(lower(string(rc.dataFormat)), ["itab-sim","syn-sim"]);
+
 mrisubj = [];
 for ds = 1:length(infile)   % to avoid repeating of MRI religm for multiple sessions from a single dubj
     [~,dsname,~] = fileparts(infile{ds});
     dsname = char(strrep(dsname, '_ica2', ''));
-    if rc.scan
+    if isSimulation
+        assert(isfield(rc,'simMri') && ~isempty(rc.simMri), ...
+            'ASCT:Simulation:MissingSubject', ...
+            'Simulation setup requires rc.simMri.');
+        mrisubj{ds} = rc.simMri;
+    elseif rc.scan
         mrisubj{ds} = rc.simMri;
     else
         mrisubj{ds} = dsname(design.idPosStart:design.idPosEnd);  % normal mode of analysis - no simulation / scan
-        % mrisubj = unique(mrisubj);
     end
 end
 mrisubj = unique(mrisubj);
 
 %%% MRI / MEG / EEG Relignement %%%
 
-if rc.load <= 7
+if rc.load <= 7 && ~isSimulation
 
     if ~isempty(rc.mriRawFolder)
 
         %%%%% individual realistic models
 
-            sc_mriRealignment_indiv(rc, mrisubj, infile, chan, loc);
+        sc_mriRealignment_indiv(rc, mrisubj, infile, chan, loc);
     end
 
     %%%%% template models and template sensors
@@ -71,20 +77,27 @@ end
 
 %%% CREATING HEAD / SOURCE MODELS
 
-if ~isempty(rc.mriRawFolder)   % calls function only for individual realistic models
-        for ds = 1:length(mrisubj)
-            mripath = char(fullfile( rc.expFolder, rc.mriRawFolder, mrisubj{ds}));
-            scpath = fullfile(mripath, 'SC');
-            if isfield(rc,'multiverseIsolatedLeadfield') && rc.multiverseIsolatedLeadfield
-                assert(isfile(fullfile(scpath,'sourcemodel_indiv_acpc.mat')) && ...
-                    isfile(fullfile(scpath,'headmodel_indiv_acpc.mat')), ...
-                    'ASCT:M2:MissingIndividualModel', ...
-                    'Individual model missing in %s. Build it with a separate singleverse first.',scpath);
-            else
-                sc_createSrcModel(rc, char(mrisubj(ds)))
-            end
+if isSimulation
+    % Simulated data use a prepared, read-only anatomy pack. No T1
+    % realignment, FreeSurfer reconstruction, or sensor realignment is
+    % required here.
+    for ds = 1:length(mrisubj)
+        scpath = sc_simulationAnatomyPath(rc, string(mrisubj{ds}));
+        fprintf('Simulation anatomy PASS: %s\n', scpath);
+    end
+elseif ~isempty(rc.mriRawFolder)   % individual realistic models for real data
+    for ds = 1:length(mrisubj)
+        mripath = char(fullfile(rc.expFolder, rc.mriRawFolder, mrisubj{ds}));
+        scpath = fullfile(mripath, 'SC');
+        if isfield(rc,'multiverseIsolatedLeadfield') && rc.multiverseIsolatedLeadfield
+            assert(isfile(fullfile(scpath,'sourcemodel_indiv_acpc.mat')) && ...
+                isfile(fullfile(scpath,'headmodel_indiv_acpc.mat')), ...
+                'ASCT:M2:MissingIndividualModel', ...
+                'Individual model missing in %s. Build it with a separate singleverse first.',scpath);
+        else
+            sc_createSrcModel(rc, char(mrisubj(ds)))
         end
-    % end
+    end
 else
     disp('CAUTION: No T1 scans declared. Template models will be used...')
     if ~isfield(rc, 'headTemplate') || isempty(rc.headTemplate)
@@ -103,19 +116,22 @@ if ~(rc.stop == 7)
 
         disp(['Processing DS: ' dsname]);
 
-        if rc.scan    % simulation scan mode
+        if isSimulation
+            mriname = rc.simMri;
+        elseif rc.scan
             mriname = rc.simMri;
         else        % normal exp mode
             mriname = dsname(design.idPosStart :design.idPosEnd);
         end
 
-        if ~isempty(rc.mriRawFolder)   % only INDIVIDUAL REALSTIC models out of T1
+        if isSimulation || ~isempty(rc.mriRawFolder)   % prepared simulation or individual real-data models
 
-            scpath = fullfile(rc.expFolder, rc.mriRawFolder, mriname, 'SC');
-            if strcmp(rc.dataFormat, 'itab-sim') %fixme
+            if isSimulation
+                scpath = sc_simulationAnatomyPath(rc, string(mriname));
+            else
                 scpath = fullfile(rc.expFolder, rc.mriRawFolder, mriname, 'SC');
             end
-            disp (strcat('DS: ', mriname, '; loading head/source models...'));
+            disp(strcat('DS: ', mriname, '; loading head/source models...'));
             tmpload = load (fullfile(scpath, 'sourcemodel_indiv_acpc.mat'));
             sourcemodel_indiv_acpc = tmpload.sourcemodel_indiv_acpc;
             tmpload = load (fullfile(scpath, 'headmodel_indiv_acpc.mat'));
@@ -126,7 +142,7 @@ if ~(rc.stop == 7)
             cprintf('*blue', strcat('DS: ', mriname, '; localizing independent components...\n'));
 
 
-            if strcmp(rc.dataFormat, 'itab-sim')
+            if isSimulation
                 % Simulated MEG already carries the sensor geometry used
                 % by preprocessing. Reuse it and order it exactly like
                 % the precomputed leadfield instead of requiring the
@@ -171,7 +187,7 @@ if ~(rc.stop == 7)
 
 
 
-        if isempty(rc.mriRawFolder)   % TEMPLATE models (no individual T1 scans)
+        if ~isSimulation && isempty(rc.mriRawFolder)   % TEMPLATE models (no individual T1 scans)
             if rc.eeg
                 if isempty(rc.headTemplate)
                     tmpload = load('standard_bem');
@@ -221,10 +237,12 @@ if ~(rc.stop == 7)
     clear tmpload
 
 else
-    if isempty(rc.mriRawFolder)
-        disp ('STOP requested after realignment.')
+    if isSimulation
+        disp('STOP requested after simulation anatomy validation.')
+    elseif isempty(rc.mriRawFolder)
+        disp('STOP requested after realignment.')
     else
-        disp ('STOP requested after realignment. Check FreeSurfer stuff before continuing')
+        disp('STOP requested after realignment. Check FreeSurfer stuff before continuing')
     end
 
 end

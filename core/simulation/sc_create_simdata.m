@@ -8,12 +8,31 @@ function [simFolder] = sc_create_simdata(scansim, ver, sigx, sigy, sigz, i)
 
 disp('preparing SIM DATA..');
 
-% if ~exist('sourcemodel_indiv_acpc')
-load('/mnt/devv/Exp/SIM/ITAB-sim/0_mri/mrtlne88_0101/SC/sourcemodel_indiv_acpc.mat');
-% end
-% if ~exist('headmodel_indiv_acpc')
-load('/mnt/devv/Exp/SIM/ITAB-sim/0_mri/mrtlne88_0101/SC/headmodel_indiv_acpc.mat');
-% end
+% Simulation assets and output locations are explicit runtime inputs.
+assert(isfield(scansim,'anatomyRoot') && ...
+       strlength(string(scansim.anatomyRoot)) > 0, ...
+    'ASCT:Simulation:MissingAnatomyRoot', ...
+    'scansim.anatomyRoot must point to a prepared simulation anatomy root.');
+assert(isfield(scansim,'outputRoot') && ...
+       strlength(string(scansim.outputRoot)) > 0, ...
+    'ASCT:Simulation:MissingOutputRoot', ...
+    'scansim.outputRoot must point to the scenario output directory.');
+
+if isfield(scansim,'subject') && strlength(string(scansim.subject)) > 0
+    simSubject = string(scansim.subject);
+else
+    simSubject = "mrtlne88_0101";
+end
+
+assetRc = struct('simulationAnatomyRoot', string(scansim.anatomyRoot));
+scpath = sc_simulationAnatomyPath(assetRc, simSubject);
+
+srcData = load(fullfile(scpath,'sourcemodel_indiv_acpc.mat'), ...
+    'sourcemodel_indiv_acpc');
+headData = load(fullfile(scpath,'headmodel_indiv_acpc.mat'), ...
+    'headmodel_indiv_acpc');
+sourcemodel_indiv_acpc = srcData.sourcemodel_indiv_acpc;
+headmodel_indiv_acpc = headData.headmodel_indiv_acpc;
 
 % clearvars -except nodes sigx sigy sigz headmodel_indiv_acpc sourcemodel_indiv_acpc residual_ICA
 
@@ -493,9 +512,9 @@ end
 
 %% save
 
-simFolder = fullfile('/mnt/devv/Exp/SIM/ITAB-sim-scan/SCANS/', simName);
+simFolder = fullfile(string(scansim.outputRoot), string(simName));
 
-saveFolder = fullfile(simFolder, '/0_SIMSTUFF');
+saveFolder = fullfile(simFolder, '0_SIMSTUFF');
 if ~exist(saveFolder); mkdir(saveFolder); end
 
 
@@ -503,8 +522,8 @@ if scansim.createdata
 
 
 %     save(fullfile(saveFolder, 'multin_srcsig.mat'), 'srcsig');
-save(fullfile(saveFolder, 'mrtlne88_0101_sim.mat'), 'sim');  % simulated forward data
-save(fullfile(saveFolder, 'mrtlne88_0101_src.mat'), 'srcsig');  % src signals
+save(fullfile(saveFolder, char(simSubject + "_sim.mat")), 'sim');  % simulated forward data
+save(fullfile(saveFolder, char(simSubject + "_src.mat")), 'srcsig');  % src signals
 save(fullfile(saveFolder, 'loc_roi.mat'), 'loc');  % roi locations
 
 disp('--------- SIM DATA SAVED ----------');

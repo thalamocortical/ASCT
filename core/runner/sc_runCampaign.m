@@ -26,6 +26,8 @@ addpath(genpath(fullfile(repo,'core')));
 addpath(fullfile(repo,'configs','scenarios'));
 addpath(fullfile(repo,'configs','campaigns'));
 
+localAssertRepoResolution(repo);
+
 if strlength(string(cfg.paths.fieldtrip)) > 0
 
     addpath(char(cfg.paths.fieldtrip));
@@ -40,6 +42,9 @@ if isfield(cfg.paths,'legacySimulationCode') && ...
         char(cfg.paths.legacySimulationCode), ...
         '-end');
 end
+
+anatomyRoot = localSimulationAnatomyRoot(cfg);
+localValidateCampaignInputs(cfg, anatomyRoot);
 
 [gitRevision,gitDirty] = localGitInfo(repo);
 
@@ -107,48 +112,31 @@ for s = 1:scenarioCount
 
     localValidateSensorData( ...
         simFolder, ...
-        scenario.id);
-
-    sc_prepareSimulationAnatomy( ...
-        string(simFolder), ...
-        string(cfg.paths.sharedMriRoot), ...
+        scenario.id, ...
         string(cfg.simulation.subject));
 
     setup = sc_buildSimulationSetup( ...
         string(simFolder), ...
-        string(cfg.baseline.analysisName));
+        string(cfg.baseline.analysisName), ...
+        string(cfg.simulation.subject), ...
+        anatomyRoot, ...
+        string(cfg.paths.simTemplateDataset));
 
     setup.rc.load = cfg.baseline.startStage;
     setup.rc.stop = cfg.baseline.endStage;
-
     setup.rc.scan = 0;
-    setup.rc.useParallel = ...
-        cfg.baseline.useParallel;
-
+    setup.rc.useParallel = cfg.baseline.useParallel;
     setup.rc.simStats = 0;
-
-    setup.rc.mriRawFolder = '0_mri';
-    setup.rc.simMri = ...
-        char(cfg.simulation.subject);
-
-    setup.rc.mriCoordsys = ...
-        char(cfg.simulation.mriCoordsys);
-
-    setup.rc.mriPrefix = '';
-
-    setup.rc.mriExt = char( ...
-        localResolveMriExtension( ...
-            simFolder, ...
-            string(cfg.simulation.subject)));
-
-    setup.chan.sensMatFile = ...
-        'use_header';
+    setup.rc.simMri = char(cfg.simulation.subject);
+    setup.rc.simulationAnatomyRoot = char(anatomyRoot);
+    setup.rc.simTemplateDataset = char(cfg.paths.simTemplateDataset);
+    setup.chan.sensMatFile = 'use_header';
 
     fprintf( ...
-        'MRI INPUT PASS %s | %s%s\n', ...
+        'SIMULATION MODEL PASS %s | subject=%s | anatomy=%s\n', ...
         scenario.id, ...
         setup.rc.simMri, ...
-        setup.rc.mriExt);
+        setup.rc.simulationAnatomyRoot);
 
     if isfield(setup,'sim')
         setup.sim.stats = 0;
@@ -501,56 +489,67 @@ end
 
 
 
-function ext = localResolveMriExtension(simFolder,subject)
-%LOCALRESOLVEMRIEXTENSION Resolve raw MRI filename convention once.
-%
-% Historical ASCT concatenates:
-%
-%   subject + rc.mriExt
-%
-% therefore rc.mriExt MUST contain the leading dot.
+function root = localSimulationAnatomyRoot(cfg)
 
-root = fullfile( ...
-    simFolder, ...
-    '0_mri');
+if isfield(cfg.paths,'simulationAnatomyRoot') && ...
+        strlength(string(cfg.paths.simulationAnatomyRoot)) > 0
+    root = string(cfg.paths.simulationAnatomyRoot);
+elseif isfield(cfg.paths,'sharedMriRoot') && ...
+        strlength(string(cfg.paths.sharedMriRoot)) > 0
+    warning('ASCT:Campaign:DeprecatedSharedMriRoot', ...
+        ['cfg.paths.sharedMriRoot is deprecated. Rename it to ' ...
+         'cfg.paths.simulationAnatomyRoot.']);
+    root = string(cfg.paths.sharedMriRoot);
+else
+    error('ASCT:Campaign:MissingAnatomyRoot', ...
+        'Set cfg.paths.simulationAnatomyRoot.');
+end
+end
 
-candidates = [ ...
-    ".nii"
-    ".nii.gz"
-];
 
-for k = 1:numel(candidates)
+function localValidateCampaignInputs(cfg, anatomyRoot)
 
-    candidate = fullfile( ...
-        root, ...
-        subject + candidates(k));
-
-    if isfile(candidate)
-
-        ext = candidates(k);
-
-        return;
+for folder = [string(cfg.paths.scanRoot), string(cfg.paths.campaignRoot)]
+    if ~isfolder(folder)
+        mkdir(folder);
     end
 end
 
-listing = dir(fullfile(root,char(subject) + "*"));
+assert(isfile(cfg.paths.originalSignals), ...
+    'ASCT:Campaign:MissingOriginalSignals', ...
+    'Original signal file does not exist: %s', cfg.paths.originalSignals);
+assert(isfile(cfg.paths.simTemplateDataset), ...
+    'ASCT:Campaign:MissingTemplateDataset', ...
+    'Simulation template dataset does not exist: %s', cfg.paths.simTemplateDataset);
 
-available = strings(numel(listing),1);
-
-for k = 1:numel(listing)
-    available(k) = string(listing(k).name);
+info = sc_validateSimulationAnatomy(string(anatomyRoot), ...
+    string(cfg.simulation.subject));
+fprintf('SIMULATION ANATOMY PASS | %s\n', info.scFolder);
 end
 
-error( ...
-    'ASCT:Campaign:MissingRawMRI', ...
-    ['No raw MRI found for subject %s in %s. ' ...
-     'Expected %s.nii or %s.nii.gz. Found: %s'], ...
-    subject, ...
-    root, ...
-    subject, ...
-    subject, ...
-    strjoin(available,', '));
 
+function localAssertRepoResolution(repo)
+
+critical = [ ...
+    "sc_initAnalysis"
+    "sc_6_SOURCE_LOC_ICA"
+    "sc_7_SIG_RECON"
+    "sc_create_simdata"
+    "sc_buildSimulationSetup"
+];
+repoCore = string(fullfile(repo,'core'));
+
+for k = 1:numel(critical)
+    resolved = string(which(char(critical(k))));
+    assert(strlength(resolved) > 0, ...
+        'ASCT:Campaign:MissingFunction', ...
+        'Required function is not on the MATLAB path: %s', critical(k));
+    assert(startsWith(resolved,repoCore), ...
+        'ASCT:Campaign:PathShadowing', ...
+        ['%s resolves outside the active checkout.\n' ...
+         'Expected under: %s\nResolved to: %s'], ...
+        critical(k), repoCore, resolved);
+end
 end
 
 
@@ -907,6 +906,10 @@ assert(isfinite(scenarioNumber), ...
     'Scenario id must end in digits.');
 
 scansim = struct();
+scansim.outputRoot = char(cfg.paths.scanRoot);
+scansim.anatomyRoot = char(localSimulationAnatomyRoot(cfg));
+scansim.subject = char(cfg.simulation.subject);
+
 
 scansim.scenario_ver = ...
     scenarioNumber;
@@ -916,8 +919,6 @@ scansim.conName = ...
 
 scansim.scan = 0;
 
-scansim.mri = ...
-    char(cfg.simulation.subject);
 
 scansim.plots_visible = 0;
 scansim.output_scaling = 1;
@@ -964,12 +965,12 @@ assert( ...
 end
 
 
-function localValidateSensorData(simFolder,scenarioId)
+function localValidateSensorData(simFolder,scenarioId,subject)
 
 file = fullfile( ...
     simFolder, ...
     '0_SIMSTUFF', ...
-    'mrtlne88_0101_sim.mat');
+    char(subject + "_sim.mat"));
 
 assert(isfile(file), ...
     'ASCT:Campaign:MissingSensorData', ...

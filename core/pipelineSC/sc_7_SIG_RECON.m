@@ -6,6 +6,7 @@ function sc_7_SIG_RECON(rc, design, loc, con, begId, endId)
 %--- LOADING ICA AND SOURCE DATA ----%
 
 sourceFolder = fullfile (rc.analysisFolder, '7_SOURCEACT' );
+isSimulation = ismember(lower(string(rc.dataFormat)), ["itab-sim","syn-sim"]);
 if isfield(rc,'iclocName')
     iclocloadFolder = fullfile (rc.expFolder, rc.iclocName,  '7_SOURCEACT', 'icloc');
 else
@@ -200,10 +201,14 @@ for DC = 1:length(design.DC)
 
             else %Individual headmodel
 
-                if ~strcmp(rc.dataFormat, 'itab-sim') %fixme
-                    load ( fullfile(rc.expFolder, rc.mriRawFolder, mriname, 'SC', 'sourcemodel_indiv_acpc.mat'));
+                if isSimulation
+                    scpath = sc_simulationAnatomyPath(rc, string(rc.simMri));
+                    load(fullfile(scpath, 'sourcemodel_indiv_acpc.mat'), ...
+                        'sourcemodel_indiv_acpc');
                 else
-                    load(fullfile(rc.expFolder, rc.mriRawFolder, rc.simMri, 'SC', 'sourcemodel_indiv_acpc.mat'));
+                    load(fullfile(rc.expFolder, rc.mriRawFolder, mriname, ...
+                        'SC', 'sourcemodel_indiv_acpc.mat'), ...
+                        'sourcemodel_indiv_acpc');
                 end
 
                 if ~isfield(loc, 'indiv_coords')    % use indiv coordinates - no warping to MNI required
@@ -217,13 +222,19 @@ for DC = 1:length(design.DC)
                     temp_mni_pos = template_grid_MNI.pos;
 
 
-                    scpath = fullfile(rc.expFolder, rc.mriRawFolder, mriname, 'SC');
-                    if strcmp(rc.dataFormat, 'itab-sim') %fixme
-                        scpath = fullfile(rc.expFolder, rc.mriRawFolder, rc.simMri, 'SC');
+                    if isSimulation
+                        scpath = sc_simulationAnatomyPath(rc, string(rc.simMri));
+                    else
+                        scpath = fullfile(rc.expFolder, rc.mriRawFolder, mriname, 'SC');
                     end
 
 
-                    if exist(fullfile(scpath, 'mri_acpc_seg.mat'))
+                    if isSimulation
+                        assert(isfile(fullfile(scpath, 'mri_acpc_seg.mat')), ...
+                            'ASCT:Simulation:IncompleteAnatomy', ...
+                            'Prepared simulation anatomy lacks mri_acpc_seg.mat: %s', scpath);
+                        mri_acpc_seg = ft_read_mri(fullfile(scpath, 'mri_acpc_seg.mat'));
+                    elseif exist(fullfile(scpath, 'mri_acpc_seg.mat'), 'file')
                         mri_acpc_seg = ft_read_mri(fullfile(scpath, 'mri_acpc_seg.mat'));
                     else
                         if isfield(rc,'multiverseIsolatedLeadfield') && rc.multiverseIsolatedLeadfield

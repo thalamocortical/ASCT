@@ -16,14 +16,14 @@ if strcmp(rc.dataFormat, 'itab-sim') || strcmp(rc.dataFormat, 'syn-sim')
     % The simulation .mat stores only a sensor signal, not a MEG header.
     % Use an explicitly configured recording as a sensor/header template.
     infile2 = infile;
-    if isfield(rc,'simTemplateDataset') && ~isempty(rc.simTemplateDataset)
-        infile = rc.simTemplateDataset;
-    else
-        % Legacy default for backwards compatibility when available.
-        infile = '/mnt/devv/Exp/SIM/ITAB-sim/0_raw/mrtlne88_0101.raw';
-    end
+    assert(isfield(rc,'simTemplateDataset') && ...
+           ~isempty(rc.simTemplateDataset), ...
+        'ASCT:MissingSimTemplate', ...
+        ['Simulated MEG requires rc.simTemplateDataset. ' ...
+         'Point it to the real recording used as the sensor/header template.']);
+    infile = rc.simTemplateDataset;
     assert(isfile(infile),'ASCT:MissingSimTemplate', ...
-        'Specify an existing rc.simTemplateDataset for simulated MEG input');
+        'Simulation template dataset does not exist: %s', infile);
     cfg.dataset = infile;
 end
 

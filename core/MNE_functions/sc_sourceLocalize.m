@@ -117,11 +117,14 @@ if ~isfield(sourcemodel, 'leadfield') || loc.force_lf  % check if leadfield calc
     cfg.sourcemodel    = sourcemodel;
     sourcemodel  = ft_prepare_leadfield(cfg);
     
-    if ~isempty(rc.mriRawFolder)   % individual realistic source/head models
+    isSimulation = ismember(lower(string(rc.dataFormat)), ["itab-sim","syn-sim"]);
+    if ~isempty(rc.mriRawFolder) && ~isSimulation   % individual real-data models
         sourcemodel_indiv_acpc = sourcemodel;
         disp('saving leadfield...');
         save(fullfile(scpath, 'sourcemodel_indiv_acpc.mat'), 'sourcemodel_indiv_acpc');
         clear sourcemodel_indiv_acpc
+    elseif isSimulation
+        disp('simulation: leadfield kept analysis-local; prepared anatomy remains read-only');
     end
     
 end
