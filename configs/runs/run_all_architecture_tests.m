@@ -1,15 +1,12 @@
 % RUN_ALL_ARCHITECTURE_TESTS
-% Fast, non-heavy regression suite for the Scenario/Multiverse architecture.
+% Fast regression suite for the Scenario/Multiverse architecture.
 %
-% Each legacy test is executed in an isolated function workspace because
-% several tests intentionally call CLEARVARS. Without isolation, one test can
-% erase variables used by the suite runner itself.
+% Every test runs in an isolated function workspace. This is important
+% because legacy tests may call clearvars.
 
 scriptDir = fileparts(mfilename('fullpath'));
 repo = fileparts(fileparts(scriptDir));
 
-% The active checkout must take precedence over any older ASCT copy that may
-% already be present on the MATLAB path.
 addpath(genpath(fullfile(repo,'core')),'-begin');
 addpath(fullfile(repo,'configs','scenarios'),'-begin');
 addpath(fullfile(repo,'configs','campaigns'),'-begin');
@@ -52,10 +49,5 @@ fprintf('============================================================\n');
 
 
 function localRunIsolated(testFile)
-%LOCALRUNISOLATED Execute a script in a disposable local workspace.
-%
-% A test may call CLEARVARS without affecting run_all_architecture_tests.m.
-
 run(testFile);
-
 end
