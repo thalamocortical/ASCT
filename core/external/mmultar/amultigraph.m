@@ -16,7 +16,6 @@ sz=size(dat);
 rows=sz(1);
 cols=sz(2);
 datlen=sz(3);
-dstep=1/(datlen-1);
 axis(ax,[0 rows 0 cols])
 
 if prfig
@@ -38,13 +37,17 @@ if sqflag gmax=sqrt(gmax); end
 %axes(ax);
 line('Xdata',[0 cols],'Ydata',[rows rows],'Color','black','LineWidth',1+alw,'Parent',ax); 
 line('Xdata',[0 0],'Ydata',[0 rows],'Color','black','LineWidth',1+alw,'Parent',ax); 
-a=1/(gmax-globmin);
+% Inset every cell by half the width of the separating lines, so that the
+% baseline, the peaks and the end samples of a component plot stay visible
+% instead of being painted over by the grid (see MULTIGRAPH_MARGIN).
+[mx,my]=multigraph_margin(ax,1+alw);
+a=(1-2*my)/(gmax-globmin);
 for row=1:rows
     line('Xdata',[0 cols],'Ydata',[row row],'Color','black','LineWidth',1+alw,'Parent',ax); 
     line('Xdata',[row row],'Ydata',[0 rows],'Color','black','LineWidth',1+alw,'Parent',ax);
 end
 for row=1:rows
-    b=rows-row-a*globmin;
+    b=rows-row+my-a*globmin;
     %line('Xdata',[0 cols],'Ydata',[row row],'Color','black','LineWidth',1+alw,'Parent',ax); 
     for col=1:cols
         celldat=squeeze(dat(row,col,:));
@@ -53,8 +56,9 @@ for row=1:rows
         end
         celldat(celldat<globmin)=globmin;
         celldat(celldat>gmax)=gmax;
-        x=[col-1 (col-1):dstep:col col col-1];
-        y=[rows-row celldat'.*a+b rows-row rows-row];
+        xf=linspace(col-1+mx,col-mx,datlen);
+        x=[col-1+mx xf col-mx col-1+mx];
+        y=[rows-row+my celldat'.*a+b rows-row+my rows-row+my];
         if ~isempty(dcolor) && (row==col)  % na przek±tnej damy dcolor zamiast niebieskiego
 %             patch(x,y,'FaceColor',dcolor,'Parent',ax);
             patch(x,y,dcolor,'Parent',ax);
@@ -68,7 +72,7 @@ for row=1:rows
             end
             if (vl<=gmax) && (vl>=globmin)
                 vl=a*vl+b;
-                line('Xdata',[col-1 col],'Ydata',[vl vl],'Color','red','LineWidth',0.5,'Parent',ax);
+                line('Xdata',[col-1+mx col-mx],'Ydata',[vl vl],'Color','red','LineWidth',0.5,'Parent',ax);
             end
         end
     end

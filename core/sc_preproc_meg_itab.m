@@ -4,20 +4,20 @@ function [data_prep] = sc_preproc_meg_itab (infile, chan, filter, rc)
 
 [~, dsname, ~] = fileparts( infile ); %extracting name of the current subject file - needs to be provided before converting to eeglab data type
 
+
 %% import
+
+if strcmp(rc.dataFormat, 'itab-sim')   % SIM MODE   original meg file is read then the content replaced by sim signals
+    cprintf('magenta', '\nWARNING WARNING WARNING; running simulation in a DEV mode. parameters set for a specific SIM file\n\n');
+    siminfile = infile;
+    infile = '/mnt/devv/Exp/SIM/ITAB-sim/0_raw/mrtlne88_0101.raw';
+end
+
 
 cfg = [];
 cfg.continuous         = 'yes';
 cfg.channel = 'all';
 cfg.dataset = infile;
-% hdr = ft_read_header(infile);
-
-if strcmp(rc.dataFormat, 'itab-sim') | strcmp(rc.dataFormat, 'syn-sim')
-    cprintf('magenta', '\nWARNING WARNING WARNING; running simulation in a DEV mode. parameters set for a specific SIM file\n\n');
-    infile2 = infile;
-    infile = '/mnt/devv/Exp/SIM/ITAB-sim/0_raw/mrtlne88_0101.raw';
-end
-
 
 data_meg = ft_preprocessing(cfg);
 hdr = ft_read_header(infile);
@@ -50,49 +50,30 @@ data_meg = ft_preprocessing(cfg, data_meg);
 data_meg = sc_fix_chantype(data_meg);
 
 
-if (~isfield(chan, 'sensMatFile') || isempty(chan.sensMatFile)) || strcmp(chan.sensMatFile, 'use_header')
-    % no sens file, use header instead
-    cprintf('magenta', '\n\nElectrode location forced to be read from the header. Ensure if they are expressed in MNI coordiantes!\n\n');
-    if ~isfield(data_meg.hdr, 'grad')
-        error('No electrode info in the heeader. Check your data, please.')
-    end    
-else
-    % use provided template
-    cprintf('magenta', '\nElecmat file for sensor locations is to be used. Ensure MNI coord system in that file!\n\n');
-    tmpsens = load(chan.sensMatFile);
-    mnisens = tmpsens.sens;
-    data_meg.hdr.elec = sc_trim_sens(data_meg.label, mnisens);
+if strcmp(rc.dataFormat, 'itab-sim')   % SIM MODE
+
+
+    warning('W');
+
+    tmpdata = load(siminfile);
+    data_sim = tmpdata.sim;
+    clear tmpdata
+
+    %%%%%%% Warning! Data Sim is non existent where only ITAB format (not
+    %%% itab-sim) is considered --> Dragged into switch By MD
+    if length(data_meg.trial{1})>length(data_sim)
+        cprintf('magenta', '\nWARNING: sim signal too short. cutting accordingly\n\n');
+        cfg = [];
+        cfg.continuous         = 'yes';
+        cfg.latency = [0 (length(data_sim)/data_meg.fsample)-0.289]; %fixed cut
+        data_meg = ft_selectdata(cfg, data_meg);
+    end
+
+    data_meg.trial{1} = data_sim(:,1:size(data_meg.trial{1},2));  % replacing with simulated data
+
 end
 
 
-%%% MD (!!)
-switch rc.dataFormat
-    case {'itab-sim', 'syn-sim'}
-        warning('W');
-        simminfile = infile2;
-        % simminfile = fullfile(rc.analysisFolder, '0_SIMSTUFF','mrtlne88_0101_sim.mat');
-        tmpdata = load(simminfile);
-        data_sim = tmpdata.sim;
-        clear tmpdata
-        
-        % if data_meg.fsample == 1025
-        %     data_meg.fsample = 1024;
-        %     data_meg.hdr.Fs = 1024;
-        % end
-
-        %%%%%%% Warning! Data Sim is non existent where only ITAB format (not
-        %%% itab-sim) is considered --> Dragged into switch By MD
-        if length(data_meg.trial{1})>length(data_sim)
-            cprintf('magenta', '\nWARNING: sim signal too short. cutting accordingly\n\n');    
-            cfg = [];
-            cfg.continuous         = 'yes';
-            cfg.latency = [0 (length(data_sim)/data_meg.fsample)-0.289]; %fixed cut
-            data_meg = ft_selectdata(cfg, data_meg);
-        end
-
-        data_meg.trial{1} = data_sim(:,1:size(data_meg.trial{1},2));  % replacing with simulated data
-        %%%%%%
-end
 %%% filtering (applied to all structures the same maner
 cfg             = [];
 cfg.continuous = 'yes';
@@ -125,8 +106,8 @@ data_prep.hdr.dsname = dsname;   % add dsname
 if isfield(filter, 'resampleTo')
     cprintf('magenta', '\nWARNING: resamling enabled. antialiasing LP set to 50Hz\n\n');
     if data_prep.fsample == 1025
-        data_prep.fsample = 1024;   
-            cprintf('red', '\nWARNING: sample rate changed 1025->1024 to allow for requested downsampling. This will introduce a tiny inaccuracy in frequency estimation that can be neglected.\n\n');
+        data_prep.fsample = 1024;
+        cprintf('red', '\nWARNING: sample rate changed 1025->1024 to allow for requested downsampling. This will introduce a tiny inaccuracy in frequency estimation that can be neglected.\n\n');
     end
     cfg=[];
     cfg.resamplefs = filter.resampleTo;
@@ -138,11 +119,11 @@ if isfield(filter, 'resampleTo')
     downs = data_prep.fsample/filter.resampleTo;
     data_prep = ft_resampledata(cfg,data_prep);
     data_prep.hdr.downs=downs;
-      
+
     %fix to dropping sampleinfo during downsampling
-    data_prep.sampleinfo(1) = 1;                          
-    data_prep.sampleinfo(2) = size(data_prep.trial{1},2); 
-    
+    data_prep.sampleinfo(1) = 1;
+    data_prep.sampleinfo(2) = size(data_prep.trial{1},2);
+
 end
 
 saveFolder = fullfile(rc.analysisFolder, '1_PREPROCESSED');

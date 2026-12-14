@@ -54,7 +54,12 @@ fun = zeros(FUNS,chans,chans,length(plev),winnum);
 hnd=waitbar(0,'Calculating baseline...');
 dat2=zeros(chans,winlen,trials);
 
-fid=fopen('bootfil.dat','ab');
+% Dump of the surrogate values, switched off.  It was a diagnostic left over
+% from development: nothing reads bootfil.dat, it was opened in append mode
+% in whatever the current directory happened to be, and it grew with every
+% run.  The same three lines are commented out in LICZ_MTMVARBASELN.  To
+% switch it back on, uncomment these and the two lines marked below.
+% fid=fopen('bootfil.dat','ab');
 
 for win=1:winnum
     sstart = (win-1)*winshf;
@@ -76,9 +81,9 @@ for win=1:winnum
 
     end
     if win==1 disp(size(fun_tot)); end
-    fwrite(fid,fun_tot(:),'float32');
+    % fwrite(fid,fun_tot(:),'float32');   % dump, see above
     fun(:,:,:,:,win)=prctile(reshape(fun_tot,[FUNS,chans,chans,FRQPMAX*bootnum]),plev,4);
     waitbar(win/winnum);
 end
-fclose(fid);
+% fclose(fid);   % dump, see above
 close(hnd);

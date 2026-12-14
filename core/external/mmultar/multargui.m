@@ -968,7 +968,7 @@ function pushbutton2_Callback(hObject, eventdata, handles)
 % handles    structure with handles and user data (see GUIDATA)
 
 mv=handles.multdata;
-multar1m(mv);
+multar1mlt(mv);
 
 
 % % --- Executes on button press in radiobutton13.

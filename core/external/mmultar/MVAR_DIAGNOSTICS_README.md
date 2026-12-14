@@ -111,10 +111,38 @@ Pola struktury `ARs.diag`:
 - `stability.max_modulus`, `.stable`, `.margin`, `.eigenvalues`, `.n_outside`
 - `whiteness.LiMcLeod`, `.p_LiMcLeod`, `.Hosking`, `.p_Hosking`, `.df`, `.h`, `.N`,
   `.white`, `.LB_chan`, `.p_LB_chan`, `.chan_nonwhite`, `.acf`, `.acf_band`,
-  `.frac_out`, `.V`, `.Rinst`, `.max_abs_inst`
+  `.frac_out`, `.V`, `.Rinst`, `.max_abs_inst`, `.valid`, `.reliable`, `.note`
 - `V_res` – macierz kowariancji reszt policzona z reszt (porównywalna z `ARs.V`)
 - `pts_per_param` – liczba punktów danych na współczynnik (powinna być >> 10)
 - `ok` – 1 gdy model jest stabilny **i** białość reszt nie została odrzucona
+- `ok_basis` – na czym opiera się `ok`: `'stability+whiteness'` albo
+  `'stability only (whiteness not assessed)'`
+
+### Za krótkie okna
+
+Statystyka portmanteau wymaga co najmniej jednego opóźnienia powyżej rzędu
+modelu **wewnątrz pojedynczego trialu**. Reszt jest `npts-p` na trial, a `h`
+jest ścinane do `nsamp-1`, więc test da się utworzyć dopiero od
+
+```
+npts >= 2*p + 2
+```
+
+Dla krótszego okna `mvar_whiteness` **nie zgłasza już błędu** — wcześniej robiło
+to i przerywało całe obliczenie, łącznie z widmami, DTF i PDC, z powodu testu
+pomocniczego. Zamiast tego zwraca komplet pól z `NaN` w statystykach oraz
+`valid=0` i `note` z powodem; `white` jest `NaN`, nigdy 0 ani 1, więc brak testu
+nie udaje ani wyniku pozytywnego, ani odrzucenia. Wielkości z opóźnienia zerowego
+(`V`, `Rinst`, `max_abs_inst`) są liczone normalnie, bo nie wymagają opóźnień.
+Wtedy `ok` opiera się na samej stabilności, a `ok_basis` to odnotowuje. Raport
+wypisuje `whiteness : NOT ASSESSED` i werdykt częściowy; w zestawieniu wielu okien
+nieprzetestowane okna są liczone osobno i nie wchodzą do zakresów `p`.
+
+Osobno oznaczane są przypadki graniczne: gdy test się liczy, ale `N/df < 5`,
+pole `reliable` dostaje 0, a raport dopisuje ostrzeżenie — przybliżenie
+chi-kwadrat opiera się wtedy na zbyt małej liczbie punktów. Przy oknie tuż nad
+progiem wychodzi np. `h = p+1`, `df = chans²`, a statystyka liczona jest
+z kilkunastu reszt.
 
 ## Podstawy
 

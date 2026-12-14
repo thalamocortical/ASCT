@@ -97,7 +97,7 @@ fnumbs=setdiff(union(fnumbs1,fnumbs2),8); % 8 jest dla AR i H
 saveflag=0;
 if ~isempty(fnumbs2)
     saveflag=1;
-    savname=[mv.fname '_mout.mat'];
+    savname=mout_name(mv);
     save(savname,'mv','plev1','plev2');
 else
     savname='';

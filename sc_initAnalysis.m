@@ -1,7 +1,10 @@
 % main script for executing SC pipeline functions
 
 warning off
-rc.asctdir = fileparts(mfilename('fullpath'));
+rc.asctdir = fullfile(fileparts(mfilename('fullpath')), 'core');
+
+sc_check_filename_positions(design);
+sc_add_toolbox_paths(rc.asctdir);
 
 tic
 
@@ -29,7 +32,7 @@ if strcmp(rc.dataFormat, 'itab-sim')
     rc.sim = 1;
 end
 
-if ~isfield(rc, 'mriRawFolder'); rc.mriRawFolder = '';; end
+if ~isfield(rc, 'mriRawFolder'); rc.mriRawFolder = ''; end
 
 if isempty (rc.mriRawFolder)
     rc.indivHSmodels = 0;
@@ -303,6 +306,43 @@ if rc.stop == 10;   disp("CONNECTIVITY ESTIMATION completed SUCESSFULLY."); sc_f
 
 if rc.load <= 11;   sc_9_CONN_STAT_WRAPPER;  sc_finish_effort; return; end
 
+
+
+function sc_add_toolbox_paths(coreDir)
+toolboxPaths = strsplit(genpath(coreDir), pathsep);
+toolboxPaths = toolboxPaths(~cellfun('isempty', toolboxPaths));
+missingPaths = setdiff(toolboxPaths, strsplit(path, pathsep), 'stable');
+if ~isempty(missingPaths)
+    addpath(missingPaths{:}, '-end');
+end
+end
+
+
+function sc_check_filename_positions(design)
+codes = {'id', 'grp', 'ses'};
+positions = cell(size(codes));
+for code = 1:numel(codes)
+    startField = [codes{code} 'PosStart'];
+    endField = [codes{code} 'PosEnd'];
+    if all(isfield(design, {startField, endField})) && ...
+            ~isempty(design.(startField)) && ~isempty(design.(endField))
+        positions{code} = design.(startField):design.(endField);
+    end
+end
+
+for first = 1:numel(codes)-1
+    for second = first+1:numel(codes)
+        overlap = intersect(positions{first}, positions{second});
+        if ~isempty(overlap)
+            error('ASCT:OverlappingFilenamePositions', ...
+                ['Filename positions for design.%sPosStart/End and design.%sPosStart/End ' ...
+                 'overlap at %s. Assign separate character positions in EXSetup. ' ...
+                 'Each subject must have one unique ID, used consistently across all group and session codes.'], ...
+                codes{first}, codes{second}, mat2str(overlap));
+        end
+    end
+end
+end
 
 
 function [] = sc_finish_effort()

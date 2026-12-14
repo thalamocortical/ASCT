@@ -38,9 +38,30 @@ else
     line_color='white';  % zmiana
     %line_color='black';
 end
-datmat(:,end)=datmat(:,end-1); datmat(end,:)=datmat(end-1,:); aix=0.5;
-pcolor(datmat); shading flat; axis ij; caxis([globmin gmax]); % zmiana
-%pcolor(datmat); shading flat; axis ij; caxis([globmin gmax]); colormap(Nmap);
+aix=0.5;
+% The cells are drawn one by one instead of as a single PCOLOR of the whole
+% matrix, so that each of them can be inset by half the width of the grid
+% lines; otherwise the lines, which are drawn in points and centred on the
+% cell boundaries, cover the outermost pixel row and column of every map.
+% With allow=0 the maps end exactly at the edge of the line, leaving no gap.
+ax=gca;
+set(ax,'XLim',[1 cols*xcls+1],'YLim',[1 rows*yrws+1]);
+[mx,my]=multigraph_margin(ax,2,0,xcls,yrws);
+washold=ishold(ax);
+hold(ax,'on');
+for row=1:rows
+    for col=1:cols
+        cmat=datmat(((row-1)*yrws+1):(row*yrws),((col-1)*xcls+1):(col*xcls));
+        cmat(yrws+1,:)=cmat(yrws,:); cmat(:,xcls+1)=cmat(:,xcls);   % PCOLOR drops the last row/column
+        xv=linspace((col-1)*xcls+1+mx,col*xcls+1-mx,xcls+1);
+        yv=linspace((row-1)*yrws+1+my,row*yrws+1-my,yrws+1);
+        surface(xv,yv,zeros(yrws+1,xcls+1),cmat,...
+            'FaceColor','flat','EdgeColor','none','Parent',ax);
+    end
+end
+if ~washold, hold(ax,'off'); end
+axis ij; caxis([globmin gmax]); % zmiana
+%colormap(Nmap);
 line('Xdata',[0.5 cols*xcls+0.5]+aix,'Ydata',[rows*yrws+0.5 rows*yrws+0.5]+aix,'Color',line_color,'LineWidth',2); 
 line('Xdata',[0.5 0.5]+aix,'Ydata',[0.5 rows*yrws+0.5]+aix,'Color',line_color,'LineWidth',2); 
 for row=0:rows

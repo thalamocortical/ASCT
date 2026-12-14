@@ -5,13 +5,13 @@ function gmax=a2multigraph(ax,dat,globmin,globmax,stitle,pfname,opisy,prfig,sqfl
 if ishandle(ax)
     axes(ax);
 end
+ax=gca;
 cla;
 
 sz=size(dat);
 rows=sz(1);
 cols=sz(2);
 datlen=sz(3);
-dstep=1/(datlen-1);
 axis([0 rows 0 cols])
 
 global dcolor
@@ -33,13 +33,17 @@ end
 if sqflag gmax=sqrt(gmax); end
 line('Xdata',[0 cols],'Ydata',[rows rows],'Color','black','LineWidth',1+alw); 
 line('Xdata',[0 0],'Ydata',[0 rows],'Color','black','LineWidth',1+alw); 
-a=1/(gmax-globmin);
+% Inset every cell by half the width of the separating lines, so that the
+% baseline, the peaks and the end samples of a component plot stay visible
+% instead of being painted over by the grid (see MULTIGRAPH_MARGIN).
+[mx,my]=multigraph_margin(ax,1+alw);
+a=(1-2*my)/(gmax-globmin);
 for row=1:rows
     line('Xdata',[0 cols],'Ydata',[row row],'Color','black','LineWidth',1+alw); 
     line('Xdata',[row row],'Ydata',[0 rows],'Color','black','LineWidth',1+alw);
 end
 for row=1:rows
-    b=rows-row-a*globmin;
+    b=rows-row+my-a*globmin;
     %line('Xdata',[0 cols],'Ydata',[row row],'Color','black','LineWidth',1+alw); 
     for col=1:cols
         celldat1=squeeze(dat(row,col,:,1));
@@ -54,8 +58,9 @@ for row=1:rows
         end
         celldat2(celldat2<globmin)=globmin;
         celldat2(celldat2>gmax)=gmax;
-        x=[col-1 (col-1):dstep:col col:-dstep:(col-1) col-1];
-        y=[rows-row celldat2'.*a+b celldat1(end:-1:1)'.*a+b rows-row];
+        xf=linspace(col-1+mx,col-mx,datlen);
+        x=[col-1+mx xf fliplr(xf) col-1+mx];
+        y=[rows-row+my celldat2'.*a+b celldat1(end:-1:1)'.*a+b rows-row+my];
         if ~isempty(dcolor) && (row==col) % na przek±tnej damy dcolor zamiast niebieskiego
             %patch(x,y,'FaceColor',dcolor);
             patch(x,y,dcolor);
@@ -70,7 +75,7 @@ for row=1:rows
             end
             if (vl<=gmax) && (vl>=globmin)
                 vl=a*vl+b;
-                line('Xdata',[col-1 col],'Ydata',[vl vl],'Color','red','LineWidth',0.5);
+                line('Xdata',[col-1+mx col-mx],'Ydata',[vl vl],'Color','red','LineWidth',0.5);
             end
         end
     end

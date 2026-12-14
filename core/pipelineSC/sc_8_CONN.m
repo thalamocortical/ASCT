@@ -241,7 +241,7 @@ for dcs = 1:length(testConditions)
                 txt_to_disp = ['condition: ' num2str(cnd{1}) '; no of ROIs: ' mv.chans '; trials: ' num2str(size(sigroi_unc.(cnd{1}).signal,2) / sigroi_unc.(cnd{1}).trialen) '; trial len: '  num2str(mv.recl) ];
                 disp(txt_to_disp);
 
-                multar1m(mv);   % multar UNC
+                multar1mlt(mv);   % multar UNC
 
             end
 
@@ -267,7 +267,7 @@ for dcs = 1:length(testConditions)
                 txt_to_disp = ['condition: ' num2str(cnd{1}) '; no of ROIs: ' mv.chans '; trials: ' num2str(size(sigroi_lc.(cnd{1}).signal,2) / sigroi_lc.(cnd{1}).trialen) '; trial len: '  num2str(mv.recl) ];
                 disp(txt_to_disp);
 
-                multar1m(mv);   % multar LC
+                multar1mlt(mv);   % multar LC
 
                 if rc.simStats % preparing simulation statistics
                     disp('preparing statistics data');
@@ -277,7 +277,7 @@ for dcs = 1:length(testConditions)
                     mv.fname = multarinstatfile;
                     mv.bootst = 1;
                     mv.baseln = 1;
-                    multar1m(mv);   % multar SIMSTAT
+                    multar1mlt(mv);   % multar SIMSTAT
                     mv = mvprev; % revert to the original mv
 
                 end
