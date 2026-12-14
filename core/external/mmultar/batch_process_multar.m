@@ -158,7 +158,7 @@ if fid>0
         mv.pautoflag=Cinfo{45}(plik);
         mv.incl_instant=Cinfo{46}(plik);
         
-        multar1m(mv);
+        multar1mlt(mv);
         close all hidden
     end
 else
