@@ -339,6 +339,8 @@ writematrix(REPORT_ch, fullfile(saveFolder, '_REPORT_ch.txt'));
 
 % TRIAL VARIANCE
 
+th_fac = 0.1;
+
 for ds = 1 : length(data_all_arj)
 
     if ~ismember(ds, ds_rej)   % skip if ds is to be rejected
@@ -362,8 +364,10 @@ for ds = 1 : length(data_all_arj)
         varcr_trial_iqrth = q3_trial + ar.varIQR * iqr_trial;
 
         cfg = [];
-        cfg.trials = find(varcr_chan_ds<=varcr_trial_iqrth);
-        removedtr = find(varcr_chan_ds>varcr_trial_iqrth);
+        cfg.trials = find( ((th_fac * iqr_trial) < varcr_chan_ds) & ...
+            (varcr_chan_ds <= varcr_trial_iqrth) );
+        removedtr = find( ((th_fac * iqr_trial) >= varcr_chan_ds) | ...
+            (varcr_chan_ds > varcr_trial_iqrth) );
 
         data_all_arj(ds) = ft_selectdata(cfg, data_all_arj(ds) );
 
@@ -375,7 +379,8 @@ for ds = 1 : length(data_all_arj)
         for i = 1: length(removedtr)
             removedtriqrdv(i) = (varcr_chan_ds(removedtr(i)) - q3_trial )/ iqr_trial;
         end
-        trial_rej(ds).varlist = find(varcr_chan_ds>varcr_trial_iqrth);
+        %trial_rej(ds).varlist = find(varcr_chan_ds>varcr_trial_iqrth);
+        trial_rej(ds).varlist = removedtr;
         trial_rej(ds).variqrdev = removedtriqrdv;
 
 
