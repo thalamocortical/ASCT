@@ -1,4 +1,4 @@
-function cfg = scenario_multiverse_demo_v1()
+function cfg = scenario_multiverse_demo_v1(paths)
 %SCENARIO_MULTIVERSE_DEMO_V1 Reproducible ScenarioConfig x Multiverse demo.
 %
 % This is the only file a user should edit for this campaign. The public
@@ -18,35 +18,13 @@ cfg.scenarios = {
     @S203
 };
 
-%% Paths
-% These are environment-specific inputs. No /mnt/devv paths are embedded in
-% the simulation generator or pipeline logic.
+%% Environment
 
-cfg.paths = struct();
-cfg.paths.scanRoot = ...
-    "/mnt/devv/Exp/SIM/ITAB-sim-scan/SCANS";
-cfg.paths.campaignRoot = ...
-    "/mnt/devv/Exp/SIM/ITAB-sim-scan/CAMPAIGNS";
-cfg.paths.archiveRoot = ...
-    "/mnt/devv/Exp/SIM/ITAB-sim-scan/ARCHIVE";
+if nargin < 1 || isempty(paths)
+    paths = asct_fossil_environment();
+end
 
-% Source signals used by sc_create_simdata.
-cfg.paths.originalSignals = ...
-    "/mnt/devv/Exp/SIM/ITAB-sim/0_raw/original_signals.mat";
-
-% Real recording used only as the MEG sensor/header template for simulated
-% sensor data.
-cfg.paths.simTemplateDataset = ...
-    "/mnt/devv/Exp/SIM/ITAB-sim/0_raw/mrtlne88_0101.raw";
-
-% Read-only prepared anatomy pack. For the selected subject its SC directory
-% must contain sourcemodel_indiv_acpc.mat, headmodel_indiv_acpc.mat,
-% mri_acpc.mat and mri_acpc_seg.mat.
-cfg.paths.simulationAnatomyRoot = ...
-    "/mnt/devv/Exp/SIM/ITAB-sim/0_mri";
-
-cfg.paths.fieldtrip = ...
-    "/opt/MATbox/fieldtrip";
+cfg.paths = paths;
 
 %% Simulation
 
