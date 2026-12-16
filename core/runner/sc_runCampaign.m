@@ -68,6 +68,20 @@ signalData = load( ...
 
 scenarioCount = numel(cfg.scenarios);
 
+multiverseEnabled = ...
+    isfield(cfg,'multiverse') && ...
+    isfield(cfg.multiverse,'enabled') && ...
+    logical(cfg.multiverse.enabled);
+
+if ~multiverseEnabled
+    cfg.expectedRunsPerScenario = 1;
+end
+
+assert(scenarioCount >= 1, ...
+    'ASCT:Campaign:EmptyScenarios', ...
+    'At least one scenario is required.');
+
+
 nExpected = ...
     scenarioCount * ...
     cfg.expectedRunsPerScenario;
@@ -183,6 +197,54 @@ for s = 1:scenarioCount
     % ================================================================
     % MULTIVERSE
     % ================================================================
+
+    if ~multiverseEnabled
+
+        analysis = sc_analysisFromAsctSetup(setup);
+
+        [A,path] = localLoadNDTF(fullfile( ...
+            simFolder,setup.rc.analysisName));
+
+        NDTF{s,1} = A;
+
+        row = row + 1;
+
+        experimentId(row) = ...
+            string(scenario.id) + "__singleverse";
+
+        scenarioId(row) = string(scenario.id);
+        groundTruth(row) = localGroundTruth(scenario);
+        multiverseId(row) = "singleverse";
+
+        mvarOrd(row) = analysis.connectivity.mvarOrd;
+        varNorm(row) = logical(analysis.connectivity.varNorm);
+        depthWeight(row) = analysis.localization.depthWeight;
+
+        requiredStartStep(row) = cfg.baseline.startStage;
+
+        if baselineComplete
+            executionStartStep(row) = NaN;
+        else
+            executionStartStep(row) = setup.rc.load;
+        end
+
+        % Do not attribute reused baseline outputs to a new Git revision
+        % when the original provenance is not available.
+        if baselineComplete || ...
+                setup.rc.load > cfg.baseline.startStage
+            gitRevisionColumn(row) = "";
+            gitDirtyColumn(row) = NaN;
+        end
+
+        status(row) = "passed";
+        resultFile(row) = path;
+
+        fprintf( ...
+            'SINGLEVERSE PASS %s | NDTF=%s | mean=%.8g\\n', ...
+            scenario.id,mat2str(size(A)),mean(A(:)));
+
+        continue;
+    end
 
     mv = cfg.multiverse;
 
