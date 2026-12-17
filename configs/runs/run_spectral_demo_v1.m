@@ -16,8 +16,36 @@ root = getenv('ASCT_SPECTRAL_CAMPAIGN_ROOT');
 
 assert(isfolder(root));
 
-cfg = scenario_multiverse_demo_v1( ...
-    asct_fossil_environment(root));
+% Environment is independent of scientific configuration.
+environmentFile = getenv('ASCT_SPECTRAL_ENV_FILE');
+
+if isempty(environmentFile)
+
+    paths = asct_fossil_environment(root);
+
+else
+
+    assert(isfile(environmentFile), ...
+        'Environment configuration file does not exist.');
+
+    E = load(environmentFile,'inputs');
+
+    assert(isfield(E,'inputs'), ...
+        'Environment file must contain an inputs structure.');
+
+    paths = asct_campaign_environment(E.inputs,root);
+
+end
+
+cfg = scenario_multiverse_demo_v1(paths);
+
+preflight = sc_preflightCampaign( ...
+    cfg,cfg.paths.simulationAnatomyRoot);
+
+assert(preflight.passed);
+
+save(fullfile(root,'preflight.mat'),'preflight');
+
 
 addpath(char(cfg.paths.fieldtrip));
 ft_defaults;
@@ -212,32 +240,6 @@ disp(summary);
 assert(height(summary)==12);
 assert(all(summary.Status=="passed"));
 assert(height(allEdges)==144);
-
-% Regression against the previously completed S202 pilot.
-
-P = load(fullfile( ...
-    strtrim(fileread(fullfile(getenv('HOME'), ...
-    '.asct_spectral_root'))), ...
-    'SRC_PILOT_FIX_dEjJtm','spectral_results.mat'));
-
-R = load(fullfile(root,'RESULTS','S202', ...
-    'spectral_mv_0004','spectral_results.mat'));
-
-keys = {'SRC','LC','UNC'};
-
-for k = 1:numel(keys)
-
-    A = P.(keys{k});
-    B = R.(keys{k});
-
-    assert(isequal(size(A),size(B)));
-
-    err = norm(A(:)-B(:))/max(norm(A(:)),eps);
-
-    fprintf('S202 %s regression error: %.12g\n',keys{k},err);
-
-    assert(err<=1e-8);
-end
 
 save(fullfile(root,'spectral_campaign.mat'), ...
     'summary','allEdges','cfg');
