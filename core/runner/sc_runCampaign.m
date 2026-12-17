@@ -37,6 +37,55 @@ localAssertRepoResolution(repo);
 anatomyRoot = localSimulationAnatomyRoot(cfg);
 preflight = localValidateCampaignInputs(cfg, anatomyRoot);
 
+% Reproducible campaign runtime and provenance.
+
+serialPolicyGuard = sc_campaignSerialPolicy( ...
+    cfg.baseline.useParallel);
+
+campaignSeed = [];
+
+if isfield(cfg.execution,'randomSeed')
+    campaignSeed = cfg.execution.randomSeed;
+end
+
+campaignRNGGuard = sc_campaignRNG(campaignSeed);
+
+[provenanceGuard,provenanceRoot] = ...
+    sc_campaignProvenance(cfg,repo);
+
+sc_campaignRNGManifest(cfg,provenanceRoot);
+
+% Explicit cold-start policy for nested multiverse execution.
+if cfg.execution.regenerateData && ~cfg.execution.resume
+    cfg.run.execution.resume = false;
+    cfg.run.cache.enabled = false;
+end
+
+% Stage verified model inside this execution record.
+stagedICA = "";
+
+icaResource = struct();
+
+if strlength(preflight.icaClassificationModel)>0
+
+    [stagedICA,icaResource] = sc_campaignStageICA( ...
+        preflight.icaClassificationModel, ...
+        cfg.paths.icaClassificationSHA256, ...
+        provenanceRoot);
+
+end
+
+effectiveCfg = cfg;
+effectiveCfg.paths.stagedICAClassificationModel = stagedICA;
+
+save(fullfile(provenanceRoot,'effective_configuration.mat'), ...
+    'effectiveCfg','-v7.3');
+
+sc_campaignRNGCheckpoint( ...
+    provenanceRoot,"campaign","start");
+
+
+
 runtimePath = sc_campaignRuntimePath(repo,cfg.paths);
 localAssertRepoResolution(repo);
 
@@ -110,6 +159,14 @@ for s = 1:scenarioCount
 
     scenario = cfg.scenarios{s}();
 
+    sc_campaignRNGCheckpoint( ...
+        provenanceRoot,scenario.id,"before_simulation");
+
+
+    fprintf('ASCT SCENARIO RNG | %s | seed=%u\n', ...
+        string(scenario.id),scenario.random.seed);
+
+
     fprintf('\n');
     fprintf('------------------------------------------------------------\n');
     fprintf(' SCENARIO %s\n',scenario.id);
@@ -119,6 +176,10 @@ for s = 1:scenarioCount
         cfg, ...
         scenario, ...
         signalData);
+
+
+    sc_campaignRNGCheckpoint( ...
+        provenanceRoot,scenario.id,"after_simulation");
 
     localValidateSensorData( ...
         simFolder, ...
@@ -143,8 +204,7 @@ for s = 1:scenarioCount
     setup.chan.sensMatFile = 'use_header';
 
     if strlength(preflight.icaClassificationModel)>0
-        setup.ica.ICA2_classModel = ...
-            char(preflight.icaClassificationModel);
+        setup.ica.ICA2_classModel = char(stagedICA);
     end
 
     fprintf( ...
@@ -155,6 +215,25 @@ for s = 1:scenarioCount
 
     if isfield(setup,'sim')
         setup.sim.stats = 0;
+    end
+
+    % Optional explicit analysis seed.
+
+    if isfield(cfg.execution,'baselineRandomSeed') && ...
+            ~isempty(cfg.execution.baselineRandomSeed)
+
+        validateattributes( ...
+            cfg.execution.baselineRandomSeed, ...
+            {'numeric'}, ...
+            {'scalar','integer','nonnegative','finite', ...
+             '<=',double(intmax('uint32'))});
+
+        rng(double(cfg.execution.baselineRandomSeed),'twister');
+
+        fprintf('ASCT BASELINE RNG | %s | seed=%u\n', ...
+            string(scenario.id), ...
+            cfg.execution.baselineRandomSeed);
+
     end
 
     baselineComplete = ...
@@ -187,6 +266,10 @@ for s = 1:scenarioCount
             setup.rc.stop);
 
         sc_executeSetup(setup);
+
+        sc_campaignRNGCheckpoint( ...
+            provenanceRoot,scenario.id,"after_baseline");
+
 
     end
 
@@ -531,6 +614,51 @@ report.manifestFile = string(manifestFile);
 
 fprintf('\n');
 fprintf('============================================================\n');
+if cfg.baseline.useParallel == 0
+    assert(isempty(gcp('nocreate')), ...
+        'ASCT:Runtime:UnexpectedParallelPool', ...
+        'Serial campaign created a parallel pool.');
+end
+
+
+assert(report.totalRuns == ...
+    numel(cfg.scenarios)*cfg.expectedRunsPerScenario, ...
+    'ASCT:Campaign:UnexpectedRunCount', ...
+    'Unexpected number of campaign analyses.');
+
+assert(report.totalRuns > 0 && ...
+    report.passed == report.totalRuns, ...
+    'ASCT:Campaign:IncompleteAcceptance', ...
+    'Not all campaign analyses passed.');
+
+assert(report.finalRuntimePath.passed, ...
+    'ASCT:Campaign:RuntimeAuditFailed', ...
+    'Final runtime path audit failed.');
+
+if strlength(stagedICA)>0
+
+    assert(sc_campaignFileSHA256(stagedICA) ...
+        == icaResource.sha256);
+
+    assert(sc_campaignFileSHA256(icaResource.source) ...
+        == icaResource.sha256);
+
+end
+
+sc_campaignRNGCheckpoint( ...
+    provenanceRoot,"campaign","end");
+
+save(fullfile(provenanceRoot,'runtime_paths.mat'), ...
+    'runtimePath','-v7.3');
+
+finalRuntimePath = report.finalRuntimePath;
+
+save(fullfile(provenanceRoot,'final_runtime_paths.mat'), ...
+    'finalRuntimePath','-v7.3');
+
+report.provenanceRoot = string(provenanceRoot);
+
+sc_campaignMarkPassed(provenanceRoot);
 fprintf(' CAMPAIGN PASSED\n');
 fprintf(' %d/%d analyses PASS\n', ...
     report.passed, ...

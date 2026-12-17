@@ -45,6 +45,15 @@ cfg.execution.resume = true;
 % Recommended for final/provenance runs.
 cfg.execution.requireCleanGit = true;
 
+% Empty preserves legacy scientific RNG behavior.
+cfg.execution.randomSeed = [];
+cfg.execution.baselineRandomSeed = [];
+
+% Full directory inventories are recommended for final runs.
+cfg.execution.fingerprintDirectories = false;
+
+
+
 %% Baseline ASCT analysis
 
 cfg.baseline = struct();
