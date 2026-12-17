@@ -28,6 +28,9 @@ addpath(fullfile(repo,'configs','campaigns'));
 
 localAssertRepoResolution(repo);
 
+anatomyRoot = localSimulationAnatomyRoot(cfg);
+localValidateCampaignInputs(cfg, anatomyRoot);
+
 if strlength(string(cfg.paths.fieldtrip)) > 0
 
     addpath(char(cfg.paths.fieldtrip));
@@ -43,8 +46,7 @@ if isfield(cfg.paths,'legacySimulationCode') && ...
         '-end');
 end
 
-anatomyRoot = localSimulationAnatomyRoot(cfg);
-localValidateCampaignInputs(cfg, anatomyRoot);
+
 
 [gitRevision,gitDirty] = localGitInfo(repo);
 
@@ -61,6 +63,8 @@ fprintf('============================================================\n');
 fprintf(' ASCT CAMPAIGN: %s\n',cfg.id);
 fprintf(' Git: %s | dirty=%d\n',gitRevision,gitDirty);
 fprintf('============================================================\n');
+
+localCreateCampaignOutputs(cfg);
 
 signalData = load( ...
     cfg.paths.originalSignals, ...
@@ -557,22 +561,33 @@ end
 
 function localValidateCampaignInputs(cfg, anatomyRoot)
 
-for folder = [string(cfg.paths.scanRoot), string(cfg.paths.campaignRoot)]
-    if ~isfolder(folder)
-        mkdir(folder);
-    end
+info = sc_preflightCampaign(cfg,anatomyRoot);
+
+fprintf('SIMULATION ANATOMY PASS | %s\n', ...
+    info.anatomy.scFolder);
+
 end
 
-assert(isfile(cfg.paths.originalSignals), ...
-    'ASCT:Campaign:MissingOriginalSignals', ...
-    'Original signal file does not exist: %s', cfg.paths.originalSignals);
-assert(isfile(cfg.paths.simTemplateDataset), ...
-    'ASCT:Campaign:MissingTemplateDataset', ...
-    'Simulation template dataset does not exist: %s', cfg.paths.simTemplateDataset);
 
-info = sc_validateSimulationAnatomy(string(anatomyRoot), ...
-    string(cfg.simulation.subject));
-fprintf('SIMULATION ANATOMY PASS | %s\n', info.scFolder);
+function localCreateCampaignOutputs(cfg)
+
+folders = [string(cfg.paths.scanRoot), ...
+           string(cfg.paths.campaignRoot)];
+
+for k = 1:numel(folders)
+
+    if ~isfolder(folders(k))
+
+        [ok,msg] = mkdir(folders(k));
+
+        assert(ok, ...
+            'ASCT:Campaign:OutputCreationFailed', ...
+            'Cannot create %s: %s',folders(k),msg);
+
+    end
+
+end
+
 end
 
 
