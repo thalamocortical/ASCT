@@ -2,6 +2,8 @@ function sc_7_SIG_RECON(rc, design, loc, con, begId, endId)
 
 
 % This script intends to reconstruct signal from source model and Time courses
+reconstructUncorrected = isfield(con, 'unc') && con.unc;
+reconstructCorrected = con.lc == 1;
 
 %--- LOADING ICA AND SOURCE DATA ----%
 
@@ -65,28 +67,9 @@ if rc.useParallel>0
     end
 end
 
-%Loading ICA and ICLOC data
-
-parfor  ds = 1 : length(infile)
-    load_file_ica2 = infile{ds};
-    load_file_icloc = infile_icloc{ds};
-
-    %consistency check
-    [~, fica, ~] = fileparts(load_file_ica2);
-    [~, floc, ~] = fileparts(load_file_icloc);
-    if ~strcmp(fica(design.idPosStart:design.idPosEnd), floc(design.idPosStart:design.idPosEnd))
-        cprintf('*red',   '!!!! FILE MISMATCH. CHECK ICA2 and ICLOC DIRECTORIES FOR MISMATCHED CONTENT !!!!\n');
-        error('execution terminated due to file mismatch');
-    end
-
-    dsname = strrep(fica, '_ica2', '');
-    disp([' [' num2str( round(100*ds/length(infile) )) '%] Loading ICA2 and source DS: ', dsname] );
-    data_ica2 = load(load_file_ica2,'data_ica2');
-    data_all_ica2{ds} = data_ica2;
-    data_icloc = load(load_file_icloc,'data_icloc');
-    data_all_sourceloc{ds} = data_icloc;
-
-end
+% Loading ICA and ICLOC data.
+[data_all_ica2, data_all_sourceloc] = loadReconstructionData( ...
+    infile, infile_icloc, design.idPosStart:design.idPosEnd, rc.useParallel > 0);
 
 %--- CONSTRUCTING NEW IC_SIG ---%
 
@@ -339,114 +322,115 @@ for DC = 1:length(design.DC)
 
             end
 
-     %% Getting Trials UNC
+            %% Get uncorrected trials when requested
+            if reconstructUncorrected
+                for i = 1:length(loc.ROI)
 
-            for i = 1:length(loc.ROI) 
 
+                    fprintf('...Splitting into trials for: %s  [uncorrected]\n',loc.ROI(i).name);
 
-                fprintf('...Splitting into trials for: %s  [uncorrected]\n',loc.ROI(i).name);
+                    % Getting trial matrix Size:
 
-                % Getting trial matrix Size: 
-
-                if exist('event')
-                    continue
-                    Events = event;
-                else
-                    Events = data_ica2.event;
-                    events_len = length(design.COND.trig);
-                end
-
-                trial_length = size(data_ica2.trial{1},2); %trial length is inferred from the data_ica2 structure
-                matrix_signal_norm = reshape(sig_uncut(i,:), [trial_length,size(sig_uncut(i,:),2)/trial_length]); %transforming vector of normed signal, trial by trial
-                matrix_signal_norm = matrix_signal_norm'; %flipping, so rows are trials and columns are timestamps
-
-                % trial data into separate matrices %%%
-
-                % Decimating if specified - perform decimation, else transform nothing
-                if con.decimate ==0
-                    matrix_signal_norm_dec = matrix_signal_norm;
-                else
-                    matrix_signal_norm_dec = zeros(size(matrix_signal_norm,1),int32(size(matrix_signal_norm,2)/con.decimate));
-                    for j = 1:size(matrix_signal_norm,1)
-                        matrix_signal_norm_dec(j,:) = decimate(matrix_signal_norm(j,:),con.decimate);
-                    end
-                end
-
-                %%%-- Jointly get all accepted conditions in given DC
-                cond = [];
-                cond.name = '';
-                iterCondition = 1;
-                acceptedConditions = design.DC(DC).COND; %design.DC has every condition that should be included jointly in analysis
-                if isempty(acceptedConditions)  % When Conditons are empty, it means all conditions!
-                    acceptedConditions = design.COND.name;
-                end
-
-                %Iterating through accepted Conditions
-                for dcs = 1:length(acceptedConditions)
-                    indfind = find(strcmp(design.COND.name,string(acceptedConditions(dcs)))); % find numerical location of given condition
-                    if length(acceptedConditions)>1
-                        %Combine the name of all conditions - to emphasize the joint aspect
-                        cond.name = strcat(cond.name,'__' ,design.COND.name{indfind});
+                    if exist('event')
+                        continue
+                        Events = event;
                     else
-                        cond.name = design.COND.name{indfind}; %if there is only one condition - use its name instead
+                        Events = data_ica2.event;
+                        events_len = length(design.COND.trig);
                     end
-                    for alt = 1:length(design.COND.trig{indfind})
-                        cond.trig{iterCondition} = design.COND.trig{indfind}{alt}; %for every valid conditon, get the first Trigger
-                        % it seems it does not affect computation but be wary
-                        iterCondition = iterCondition+1;
+
+                    trial_length = size(data_ica2.trial{1},2); %trial length is inferred from the data_ica2 structure
+                    matrix_signal_norm = reshape(sig_uncut(i,:), [trial_length,size(sig_uncut(i,:),2)/trial_length]); %transforming vector of normed signal, trial by trial
+                    matrix_signal_norm = matrix_signal_norm'; %flipping, so rows are trials and columns are timestamps
+
+                    % trial data into separate matrices %%%
+
+                    % Decimating if specified - perform decimation, else transform nothing
+                    if con.decimate ==0
+                        matrix_signal_norm_dec = matrix_signal_norm;
+                    else
+                        matrix_signal_norm_dec = zeros(size(matrix_signal_norm,1),int32(size(matrix_signal_norm,2)/con.decimate));
+                        for j = 1:size(matrix_signal_norm,1)
+                            matrix_signal_norm_dec(j,:) = decimate(matrix_signal_norm(j,:),con.decimate);
+                        end
                     end
-                end
-                if length(acceptedConditions)>1
-                    cond.name = cond.name(3:end); %comsetics: remove first __ from name of conditions if there are more than one
-                end
-                trial_index = [];
-                signal_slice =[];
 
-                %%%-- Get trial Indexes
-                for k = 1:length(cond.trig) %For every condition in given DC
-                    trial_index =  [trial_index; find(data_ica2.trialinfo(:,1)==cond.trig{k})]; % add trial indexes from all accepted contitions
-                end
-
-                try % Create trigger log if in DS data there are no specific trigger
-
-                    signal_slice_minor = matrix_signal_norm_dec(trial_index,:); %Take only trials where sepcified conditions are present
-                    signal_slice = [signal_slice; signal_slice_minor]; %remnant -
-
-                    clear signal_slice_new
-                catch
-                    warning('Warning! Trigger %s not present in %s. Moving on',num2str(temp_name),dsname);
-                    if flag == 0
-                        fprintf(trigger_log, 'Trigger %s not present in %s \n',num2str(temp_name),dsname);
-                        flag = 1;
+                    %%%-- Jointly get all accepted conditions in given DC
+                    cond = [];
+                    cond.name = '';
+                    iterCondition = 1;
+                    acceptedConditions = design.DC(DC).COND; %design.DC has every condition that should be included jointly in analysis
+                    if isempty(acceptedConditions)  % When Conditons are empty, it means all conditions!
+                        acceptedConditions = design.COND.name;
                     end
+
+                    %Iterating through accepted Conditions
+                    for dcs = 1:length(acceptedConditions)
+                        indfind = find(strcmp(design.COND.name,string(acceptedConditions(dcs)))); % find numerical location of given condition
+                        if length(acceptedConditions)>1
+                            %Combine the name of all conditions - to emphasize the joint aspect
+                            cond.name = strcat(cond.name,'__' ,design.COND.name{indfind});
+                        else
+                            cond.name = design.COND.name{indfind}; %if there is only one condition - use its name instead
+                        end
+                        for alt = 1:length(design.COND.trig{indfind})
+                            cond.trig{iterCondition} = design.COND.trig{indfind}{alt}; %for every valid conditon, get the first Trigger
+                            % it seems it does not affect computation but be wary
+                            iterCondition = iterCondition+1;
+                        end
+                    end
+                    if length(acceptedConditions)>1
+                        cond.name = cond.name(3:end); %comsetics: remove first __ from name of conditions if there are more than one
+                    end
+                    trial_index = [];
+                    signal_slice =[];
+
+                    %%%-- Get trial Indexes
+                    for k = 1:length(cond.trig) %For every condition in given DC
+                        trial_index =  [trial_index; find(data_ica2.trialinfo(:,1)==cond.trig{k})]; % add trial indexes from all accepted contitions
+                    end
+
+                    try % Create trigger log if in DS data there are no specific trigger
+
+                        signal_slice_minor = matrix_signal_norm_dec(trial_index,:); %Take only trials where sepcified conditions are present
+                        signal_slice = [signal_slice; signal_slice_minor]; %remnant -
+
+                        clear signal_slice_new
+                    catch
+                        warning('Warning! Trigger %s not present in %s. Moving on',num2str(temp_name),dsname);
+                        if flag == 0
+                            fprintf(trigger_log, 'Trigger %s not present in %s \n',num2str(temp_name),dsname);
+                            flag = 1;
+                        end
+                    end
+
+                    trial_signal = reshape(signal_slice',[1,size(signal_slice,1)*size(signal_slice,2)]); % FIXME!!! MD (????)
+                    %It is necessery as we are dealing with single dimension of a series
+
+                    %%%-- Creating current data_sigroi structure
+                    cond_name = cond.name;
+                    cond_name = strrep(cond_name,'-','_');
+                    data_sigroi.(cond_name).signal(i,:) = trial_signal; %this structure is a remnant - in order to easily modify later should the need arise
+                    %There will always be only one condition, of course for every ROI in single matrix
+
+
+                    data_sigroi.(cond_name).trialen = size(signal_slice,2);%size of a matrix
+                    if con.decimate == 0 %sampling freq whether ther was are was not a decimation procedure
+                        data_sigroi.(cond_name).sampling_rate = data_ica2.fsample;
+                    else
+                        data_sigroi.(cond_name).sampling_rate = data_ica2.fsample/con.decimate;
+                    end
+
                 end
 
-                trial_signal = reshape(signal_slice',[1,size(signal_slice,1)*size(signal_slice,2)]); % FIXME!!! MD (????)
-                %It is necessery as we are dealing with single dimension of a series
+                data_sigroi_unc = data_sigroi;
 
-                %%%-- Creating current data_sigroi structure
-                cond_name = cond.name;
-                cond_name = strrep(cond_name,'-','_');
-                data_sigroi.(cond_name).signal(i,:) = trial_signal; %this structure is a remnant - in order to easily modify later should the need arise
-                %There will always be only one condition, of course for every ROI in single matrix
-
-
-                data_sigroi.(cond_name).trialen = size(signal_slice,2);%size of a matrix
-                if con.decimate == 0 %sampling freq whether ther was are was not a decimation procedure
-                    data_sigroi.(cond_name).sampling_rate = data_ica2.fsample;
-                else
-                    data_sigroi.(cond_name).sampling_rate = data_ica2.fsample/con.decimate;
-                end
-
+                clear data_sigroi
             end
-
-            data_sigroi_unc = data_sigroi;
-
-            clear data_sigroi
 
  %% Getting Trials LEAKAGE CORR
 
-            if con.lc ==1
+            if reconstructCorrected
 
             %%%-- Leakage Correction
             % if con.lc ==1 && ~isempty(data_sigroi.(cond_name).signal)
@@ -563,9 +547,9 @@ for DC = 1:length(design.DC)
 
             end
 
-            if isempty(data_sigroi_unc.(cond_name).signal)
-                abortFlag =1;
-            end
+            abortFlag = isempty(trial_index) || ...
+                (reconstructUncorrected && isempty(data_sigroi_unc.(cond_name).signal)) || ...
+                (reconstructCorrected && isempty(data_sigroi.(cond_name).signal));
         end
 
         %% Saving %%%
@@ -599,8 +583,7 @@ for DC = 1:length(design.DC)
             disp('...Saving');
 
             %Save sigroi without leakage correction
-            savelc = 1; % FIXME
-            if savelc
+            if reconstructUncorrected
                 file_name2 = fullfile(fullfile(sourceFolder,sprintf('DC%d',DC)),'unc');
                 if ~exist(fullfile(fullfile(sourceFolder,sprintf('DC%d',DC)),'unc'))
                     mkdir(fullfile(sourceFolder,sprintf('DC%d',DC)),'unc');
@@ -609,7 +592,7 @@ for DC = 1:length(design.DC)
             end
 
             %Save sigroi with leakage correction
-            if con.lc ==1
+            if reconstructCorrected
                 file_name =fullfile(sourceFolder,sprintf('DC%d',DC),'lc');
                 if ~exist(fullfile(fullfile(sourceFolder,sprintf('DC%d',DC)),'lc'))
                     mkdir(fullfile(sourceFolder,sprintf('DC%d',DC)),'lc');
@@ -642,4 +625,54 @@ writetable(trial_count, fullfile(sourceFolder, 'trial_count.xls'),'WriteRowNames
 % catch
 %     disp("All triggers are present in the analysis! No need to list removed triggers!");
 % end
+end
+
+
+function [icaData, sourceData] = loadReconstructionData(icaFiles, sourceFiles, idPositions, useParallel)
+numDatasets = numel(icaFiles);
+numLoaded = 0;
+icaData = cell(1, numDatasets);
+sourceData = cell(1, numDatasets);
+
+if useParallel
+    progressQueue = parallel.pool.DataQueue;
+    listener = afterEach(progressQueue, @reportLoaded);
+    progressCleanup = onCleanup(@() delete(listener)); %#ok<NASGU>
+    parfor ds = 1:numDatasets
+        [icaData{ds}, sourceData{ds}, dsname] = loadDataset( ...
+            icaFiles{ds}, sourceFiles{ds}, idPositions);
+        send(progressQueue, dsname);
+    end
+
+    % Let the client finish reporting completed loads before reconstruction starts.
+    while numLoaded < numDatasets
+        pause(0.01);
+    end
+else
+    for ds = 1:numDatasets
+        [icaData{ds}, sourceData{ds}, dsname] = loadDataset( ...
+            icaFiles{ds}, sourceFiles{ds}, idPositions);
+        reportLoaded(dsname);
+    end
+end
+
+    function reportLoaded(completedName)
+        numLoaded = numLoaded + 1;
+        percent = floor(100 * numLoaded / numDatasets);
+        fprintf(' [%d%%] Loaded ICA2 and source DS: %s\n', percent, completedName);
+    end
+end
+
+
+function [icaData, sourceData, dsname] = loadDataset(icaFile, sourceFile, idPositions)
+[~, fica] = fileparts(icaFile);
+[~, floc] = fileparts(sourceFile);
+if ~strcmp(fica(idPositions), floc(idPositions))
+    cprintf('*red', '!!!! FILE MISMATCH. CHECK ICA2 and ICLOC DIRECTORIES FOR MISMATCHED CONTENT !!!!\n');
+    error('execution terminated due to file mismatch');
+end
+
+icaData = load(icaFile, 'data_ica2');
+sourceData = load(sourceFile, 'data_icloc');
+dsname = strrep(fica, '_ica2', '');
 end
