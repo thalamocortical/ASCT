@@ -22,6 +22,9 @@ repo = fileparts( ...
     fileparts( ...
     fileparts(mfilename('fullpath'))));
 
+originalPath = path;
+pathGuard = onCleanup(@()path(originalPath));
+
 addpath(genpath(fullfile(repo,'core')));
 addpath(fullfile(repo,'configs','scenarios'));
 addpath(fullfile(repo,'configs','campaigns'));
@@ -31,22 +34,8 @@ localAssertRepoResolution(repo);
 anatomyRoot = localSimulationAnatomyRoot(cfg);
 localValidateCampaignInputs(cfg, anatomyRoot);
 
-if strlength(string(cfg.paths.fieldtrip)) > 0
-
-    addpath(char(cfg.paths.fieldtrip));
-    ft_defaults;
-end
-
-% Historical helper functions remain available but have LOWER precedence.
-if isfield(cfg.paths,'legacySimulationCode') && ...
-        isfolder(cfg.paths.legacySimulationCode)
-
-    addpath( ...
-        char(cfg.paths.legacySimulationCode), ...
-        '-end');
-end
-
-
+runtimePath = sc_campaignRuntimePath(repo,cfg.paths);
+localAssertRepoResolution(repo);
 
 [gitRevision,gitDirty] = localGitInfo(repo);
 
@@ -520,6 +509,11 @@ report = struct();
 report.id = cfg.id;
 report.gitRevision = gitRevision;
 report.gitDirty = gitDirty;
+
+report.runtimePath = runtimePath;
+report.finalRuntimePath = ...
+    sc_campaignRuntimePath(repo,cfg.paths,false);
+
 
 report.totalRuns = height(manifest);
 report.passed = sum(manifest.status == "passed");

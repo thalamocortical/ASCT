@@ -1,8 +1,11 @@
-clearvars
-
+% Public script entry point.
 repo = fileparts(fileparts(fileparts(mfilename('fullpath'))));
+localRunSpectralDemo(repo);
 
-restoredefaultpath;
+function localRunSpectralDemo(repo)
+
+originalPath = path;
+pathGuard = onCleanup(@()path(originalPath));
 
 cd(repo);
 
@@ -47,8 +50,11 @@ assert(preflight.passed);
 save(fullfile(root,'preflight.mat'),'preflight');
 
 
-addpath(char(cfg.paths.fieldtrip));
-ft_defaults;
+runtimePath = sc_campaignRuntimePath(repo,cfg.paths);
+
+save(fullfile(root,'runtime_path.mat'),'runtimePath');
+
+addpath(fullfile(repo,'configs','tests'));
 
 required = {'sc_executeSetup', ...
     'sc_buildSimulationSetup', ...
@@ -131,6 +137,8 @@ for s = 1:numel(scenarios)
             rng(201,'twister');
 
             sc_executeSetup(setup);
+
+            sc_campaignRuntimePath(repo,cfg.paths,false);
 
             conn = fullfile(analysisDir,'8_CONN');
 
@@ -245,3 +253,5 @@ save(fullfile(root,'spectral_campaign.mat'), ...
     'summary','allEdges','cfg');
 
 disp('ALL 12 SPECTRAL EXPERIMENTS PASSED');
+
+end
