@@ -89,6 +89,8 @@ disp('PASS 7: Missing anatomy rejected');
 bad = cfg;
 bad.paths.originalSignals = fullfile(root,'missing.mat');
 
+originalPath = feval('path');
+
 caught = false;
 
 try
@@ -108,6 +110,11 @@ end
 
 assert(caught);
 assert(~isfolder(root));
+
+assert(strcmp(feval('path'),originalPath), ...
+    'Campaign changed MATLAB path after rejected configuration.');
+
+disp('PASS: Campaign restored MATLAB path after rejection');
 
 disp('PASS 8: Campaign rejected before creating outputs');
 

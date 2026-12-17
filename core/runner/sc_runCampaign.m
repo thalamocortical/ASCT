@@ -22,8 +22,8 @@ repo = fileparts( ...
     fileparts( ...
     fileparts(mfilename('fullpath'))));
 
-originalPath = path;
-pathGuard = onCleanup(@()path(originalPath));
+originalPath = feval('path');
+pathGuard = onCleanup(@()feval('path',originalPath));
 
 addpath(genpath(fullfile(repo,'core')));
 addpath(fullfile(repo,'configs','scenarios'));
