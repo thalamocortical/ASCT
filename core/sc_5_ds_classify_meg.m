@@ -342,7 +342,8 @@ function [classif_table_iters,ica2stat] = sc_5_ds_classify_meg(infile, ds, rc, c
                 %%% Choose proper Image and Feature model ratio in
                 %%% weighted probability 
                 if ~isfield(rc, 'modelScaling')
-                    switch ica.ICA2_classModel
+                    [~,mn,me] = fileparts(char(ica.ICA2_classModel));
+                    switch string([mn me])
 
                         %%% Munster and Ctf format
                         case "classification_models_MEG_ER_noelec.mat"
