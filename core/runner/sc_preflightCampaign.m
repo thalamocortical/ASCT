@@ -1,4 +1,9 @@
-function info = sc_preflightCampaign(cfg,anatomyRoot)
+function info = sc_preflightCampaign(cfg,anatomyRoot,requireICA)
+
+if nargin<3
+    requireICA = cfg.baseline.startStage<=6 && ...
+                 cfg.baseline.endStage>=6;
+end
 % Validate simulation campaign inputs before any output is created.
 % This function does not modify inputs or create output directories.
 
@@ -115,6 +120,18 @@ assert(all(cellfun(@(x)isa(x,'function_handle'), ...
     cfg.scenarios(:))), ...
     'ASCT:Preflight:InvalidScenarios', ...
     'Scenarios must be function handles.');
+
+info.icaClassificationModel = ...
+    sc_resolveCampaignICA(cfg.paths,requireICA);
+
+if strlength(info.icaClassificationModel)>0
+    for k = 1:numel(outputs)
+        assert(~localOverlap(outputs(k), ...
+            info.icaClassificationModel), ...
+            'ASCT:Preflight:InputOutputOverlap', ...
+            'Output overlaps ICA model.');
+    end
+end
 
 info.originalSignals = original;
 info.simTemplateDataset = template;

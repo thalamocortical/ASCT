@@ -47,6 +47,16 @@ for k = 1:numel(required)
 
 end
 
+optional = {'icaClassificationModel', ...
+            'icaClassificationSHA256'};
+
+for k = 1:numel(optional)
+    key = optional{k};
+    if isfield(inputs,key)
+        paths.(key) = string(inputs.(key));
+    end
+end
+
 if isfield(inputs,'legacySimulationCode')
     paths.legacySimulationCode = ...
         string(inputs.legacySimulationCode);

@@ -43,7 +43,7 @@ end
 cfg = scenario_multiverse_demo_v1(paths);
 
 preflight = sc_preflightCampaign( ...
-    cfg,cfg.paths.simulationAnatomyRoot);
+    cfg,cfg.paths.simulationAnatomyRoot,false);
 
 assert(preflight.passed);
 

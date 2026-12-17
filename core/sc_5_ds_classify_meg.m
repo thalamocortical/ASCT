@@ -244,7 +244,18 @@ function [classif_table_iters,ica2stat] = sc_5_ds_classify_meg(infile, ds, rc, c
             if exist(saveFolderds)==0; mkdir (saveFolderds); end
             sc_locfile( elecloc_ica, saveFolderds); %trims elc file according to actual no of channels
 
-            parfor k = 1:size(ICA.iter(indeks).mixing,2)  
+            asctMaxWorkers = size(ICA.iter(indeks).mixing,2);
+
+            if isfield(rc,'useParallel')
+                validateattributes(rc.useParallel, ...
+                    {'numeric','logical'}, ...
+                    {'scalar','integer','nonnegative','finite'});
+
+                asctMaxWorkers = min( ...
+                    asctMaxWorkers,double(rc.useParallel));
+            end
+
+            parfor (k = 1:size(ICA.iter(indeks).mixing,2), asctMaxWorkers)
 
                 fig2 = figure();
                 set(fig2,'visible','off', 'position',[0,0,263,250]);

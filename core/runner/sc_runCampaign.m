@@ -22,6 +22,9 @@ repo = fileparts( ...
     fileparts( ...
     fileparts(mfilename('fullpath'))));
 
+originalDirectory = pwd;
+directoryGuard = onCleanup(@()cd(originalDirectory));
+
 originalPath = feval('path');
 pathGuard = onCleanup(@()feval('path',originalPath));
 
@@ -32,7 +35,7 @@ addpath(fullfile(repo,'configs','campaigns'));
 localAssertRepoResolution(repo);
 
 anatomyRoot = localSimulationAnatomyRoot(cfg);
-localValidateCampaignInputs(cfg, anatomyRoot);
+preflight = localValidateCampaignInputs(cfg, anatomyRoot);
 
 runtimePath = sc_campaignRuntimePath(repo,cfg.paths);
 localAssertRepoResolution(repo);
@@ -138,6 +141,11 @@ for s = 1:scenarioCount
     setup.rc.simulationAnatomyRoot = char(anatomyRoot);
     setup.rc.simTemplateDataset = char(cfg.paths.simTemplateDataset);
     setup.chan.sensMatFile = 'use_header';
+
+    if strlength(preflight.icaClassificationModel)>0
+        setup.ica.ICA2_classModel = ...
+            char(preflight.icaClassificationModel);
+    end
 
     fprintf( ...
         'SIMULATION MODEL PASS %s | subject=%s | anatomy=%s\n', ...
@@ -553,7 +561,7 @@ end
 end
 
 
-function localValidateCampaignInputs(cfg, anatomyRoot)
+function info = localValidateCampaignInputs(cfg, anatomyRoot)
 
 info = sc_preflightCampaign(cfg,anatomyRoot);
 
