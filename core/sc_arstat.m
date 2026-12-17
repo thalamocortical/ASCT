@@ -1,96 +1,19 @@
 function sc_arstat(rc, con)
 
-
-% Saves a combined report on no of trials and the mean of AR model residual variance:
-%   - nTrials        from <rc.expFolder>/<rc.analysisName>/7_SOURCEACT/
-%                         DC*/lc/*_sigroi_lc.mat
-%   - avgVr      from <rc.expFolder>/<rc.analysisName>/8_CONN/
-%                         <con.conName>/lc/DC*/*_mltout.mat
-%   Discovers all DC* folders automatically.
-%   Output: <rc.expFolder>/<rc.analysisName>/8_CONN/<con.conName>/
-%               AR_summry.csv
-
-
-% fprintf('rc.expFolder    = %s\n', rc.expFolder);
-% fprintf('rc.analysisName = %s\n', rc.analysisName);
-% fprintf('con.conName     = %s\n', con.conName);
+% Summarize the trial count and AR diagnostics from the same connectivity file.
+% Reads lc/DC*/*_mltout.mat and writes AR_summary.csv in the connectivity folder.
 
 disp([newline 'preparing AR statistics....' newline])
 
 % --- Paths ---
-trialRoot = fullfile(rc.expFolder, rc.analysisName, '7_SOURCEACT');
 covRoot   = fullfile(rc.expFolder, rc.analysisName, '8_CONN', ...
     con.conName, 'lc');
 outDir    = fullfile(rc.expFolder, rc.analysisName, '8_CONN', con.conName);
 if ~exist(outDir, 'dir'), mkdir(outDir); end
 outCSV = fullfile(outDir, 'AR_summary.csv');
 
-fprintf('Trial root:      %s\n', trialRoot);
 fprintf('Covariance root: %s\n', covRoot);
 
-% =====================================================================
-% TASK A: trial counts from 7_SOURCEACT/DC*/lc/*_sigroi_lc.mat
-% =====================================================================
-fprintf('\n--- Scanning %s for trial counts ---\n', trialRoot);
-
-trialFiles = dir(fullfile(trialRoot, 'DC*', 'lc', '*_sigroi_lc.mat'));
-fprintf('  Found %d file(s)\n', numel(trialFiles));
-
-nT = numel(trialFiles);
-subT    = strings(nT,1);
-dcT     = strings(nT,1);
-fileT   = strings(nT,1);
-nTrials = nan(nT,1);
-keepT   = false(nT,1);
-
-for i = 1:nT
-    fpath = fullfile(trialFiles(i).folder, trialFiles(i).name);
-
-    [parentOfLc, ~] = fileparts(trialFiles(i).folder);
-    [~, dcName]     = fileparts(parentOfLc);
-    dcT(i) = string(dcName);
-
-    tok = regexp(trialFiles(i).name, '^(.*)_sigroi_lc\.mat$', ...
-        'tokens', 'once');
-    if ~isempty(tok), subT(i) = string(tok{1}); else, subT(i) = "unknown"; end
-    fileT(i) = string(trialFiles(i).name);
-
-    try
-        S = load(fpath);
-        if ~isfield(S, 'data_sigroi'), continue; end
-        ds = S.data_sigroi;
-
-        % Find the condition subfield that has .signal and .trialen
-        subFields = fieldnames(ds);
-        mul = [];
-        for k = 1:numel(subFields)
-            if isstruct(ds.(subFields{k})) && ...
-                    isfield(ds.(subFields{k}), 'signal') && ...
-                    isfield(ds.(subFields{k}), 'trialen')
-                mul = ds.(subFields{k});
-                break;
-            end
-        end
-        if isempty(mul), continue; end
-
-        tl = double(mul.trialen);
-        if tl <= 0, continue; end
-
-        nTrials(i) = size(mul.signal, 2) / tl;
-        keepT(i)   = true;
-
-    catch
-        continue;
-    end
-end
-
-% Dedup (Subject, DC) — take first occurrence
-keyT  = subT + "|" + dcT;
-keepT = dedupKeepSimple(keyT, keepT);
-
-% =====================================================================
-% TASK B: avgVr from 8_CONN/<con.conName>/lc/DC*/*_mltout.mat
-% =====================================================================
 fprintf('\n--- Scanning %s for residual covariance diagonals ---\n', covRoot);
 
 if ~exist(covRoot, 'dir')
@@ -113,7 +36,7 @@ nC = numel(covFiles);
 subC  = strings(nC,1);
 dcC   = strings(nC,1);
 winC  = strings(nC,1);
-fileC = strings(nC,1);
+nTrials = nan(nC,1);
 avgD  = nan(nC,1);
 arstable = nan(nC,1);
 arwhite = nan(nC,1);
@@ -144,16 +67,21 @@ for i = 1:nC
             subC(i) = string(base);
         end
     end
-    fileC(i) = string(covFiles(i).name);
 
     try
-        S = load(fpath);
+        S = load(fpath, 'ARs', 'mv');
         V = S.ARs.V;
         avgD(i)  = mean(diag(V));
 
         arstable(i) = S.ARs.diag.stability.stable;
         arwhite(i) = S.ARs.diag.whiteness.valid;
 
+        if isfield(S, 'mv') && isfield(S.mv, 'ntrls')
+            count = S.mv.ntrls;
+            if isnumeric(count) && isscalar(count) && isfinite(count) && count > 0
+                nTrials(i) = count;
+            end
+        end
 
         keepC(i) = true;
     catch
@@ -164,19 +92,9 @@ end
 keyC  = subC + "|" + dcC;
 keepC = dedupKeepSimple(keyC, keepC);
 
-% =====================================================================
-% Merge A and B on (Subject, DC)
-% =====================================================================
-A = table(subT(keepT), dcT(keepT), nTrials(keepT), ...
-    'VariableNames', {'Subject','DC','nTrials'});
-
-B = table(subC(keepC), winC(keepC), dcC(keepC), avgD(keepC), arstable(keepC), arwhite(keepC),...
-    'VariableNames', {'Subject','Window','DC','avgVr','ARstable', 'whiteness'});
-
-T = outerjoin(B, A, 'Keys', {'Subject','DC'}, ...
-    'MergeKeys', true, 'Type', 'left');
-
-T = T(:, {'Subject','Window','DC','nTrials','avgVr','ARstable', 'whiteness'});
+T = table(subC(keepC), winC(keepC), dcC(keepC), nTrials(keepC), ...
+    avgD(keepC), diagnosticStatus(arstable(keepC)), diagnosticStatus(arwhite(keepC)), ...
+    'VariableNames', {'Subject','Window','DC','nTrials','avgVr','ARstable','whiteness'});
 T = sortrows(T, {'Window','Subject','DC'});
 
 T.avgVr = round(T.avgVr, 2);   % 3 decimal places
@@ -185,6 +103,12 @@ disp(T);
 writetable(T, outCSV);
 fprintf('\nSaved: %s\n', outCSV);
 
+end
+
+function status = diagnosticStatus(values)
+status = repmat("unknown", size(values));
+status(values == 1) = "ok";
+status(values == 0) = "failed";
 end
 
 % Local helper

@@ -99,7 +99,8 @@ for curr_multarFolder = multars
     end
 
     for i = 1:2 %complength
-        clear col_multar
+        % Codex: Reset metadata for each condition so it matches the files just loaded.
+        clear col_multar load_ids load_grp load_ses
         for  ds = 1 : length(trimmedInfile{i})
             [~, dsname, ~] = fileparts(trimmedInfile{i}{ds});
             % disp(['Loading ICA2 and source DS: ' char(strrep(dsname,'_mltout','')) ] );
@@ -142,14 +143,16 @@ for curr_multarFolder = multars
         subject_table = cell2table(cell(0,2),'VariableNames' ,{'num','id'});
     end
 
-    uniid = unique([all_ids{:}]);
-    uniidsize = length(uniid);
-
     %%--- Averaging Freq by chunk data ----%
     
     if ndims( all_multar{1}{1}.NDTF) ~= 3
         error('sDTF - not implemented yet')
     end
+
+    % Original within-subject block, disabled by Codex.
+%{
+    uniid = unique([all_ids{:}]);
+    uniidsize = length(uniid);
 
     if strcmp(con.testType, 'within')
         for contrnr = 1:2  %length(all_multar)    %2
@@ -176,7 +179,7 @@ for curr_multarFolder = multars
                         temp_ses2stat{tblrow,:} = col_ses(dsds);
                     end
                 end
-    
+
             end
             data2stat(contrnr).data = temp_dtf;
             data2stat(contrnr).id = temp_ids2stat;
@@ -184,6 +187,57 @@ for curr_multarFolder = multars
             data2stat(contrnr).ses = temp_ses2stat;
         end
     end
+
+%}
+
+    % BEGIN CODEX REPLACEMENT: Pair the two conditions by participant ID.
+    if strcmp(con.testType, 'within')
+        ids1 = all_ids{1};
+        ids2 = all_ids{2};
+        if numel(unique(ids1)) ~= numel(ids1) || numel(unique(ids2)) ~= numel(ids2)
+            error('ASCT:DuplicateParticipantFiles', ...
+                'DC%d or DC%d has multiple files for the same participant. Check group and session selection.', ...
+                con.contrast2test_curr(1), con.contrast2test_curr(2));
+        end
+
+        [pairedIDs, rows1, rows2] = intersect(ids1, ids2, 'stable');
+        nPairs = numel(pairedIDs);
+        if nPairs == 0
+            error('ASCT:NoPairedParticipants', ...
+                'DC%d and DC%d have no participants in common.', ...
+                con.contrast2test_curr(1), con.contrast2test_curr(2));
+        end
+
+        fprintf('Using %d pairs. Unmatched files: DC%d = %d, DC%d = %d.\n', ...
+            nPairs, con.contrast2test_curr(1), numel(ids1) - nPairs, ...
+            con.contrast2test_curr(2), numel(ids2) - nPairs);
+
+        pairedRows = {rows1, rows2};
+        % Keep the existing frequency-bin convention.
+        freqBins = (2 * con.freqRange_curr(1)):(2 * con.freqRange_curr(2));
+        for contrnr = 1:2
+            rows = pairedRows{contrnr};
+            col_multar = all_multar{contrnr};
+            [nFrom, nTo, ~] = size(col_multar{rows(1)}.NDTF);
+            temp_dtf = zeros(nPairs, nFrom, nTo);
+            temp_ids2stat = cell(nPairs, 1);
+            temp_grp2stat = cell(nPairs, 1);
+            temp_ses2stat = cell(nPairs, 1);
+            for row = 1:nPairs
+                fileRow = rows(row);
+                ndtf = col_multar{fileRow}.NDTF;
+                temp_dtf(row,:,:) = reshape(mean(ndtf(:,:,freqBins), 3), 1, nFrom, nTo);
+                temp_ids2stat{row} = pairedIDs(row);
+                temp_grp2stat{row} = all_grp{contrnr}(fileRow);
+                temp_ses2stat{row} = all_ses{contrnr}(fileRow);
+            end
+            data2stat(contrnr).data = temp_dtf;
+            data2stat(contrnr).id = temp_ids2stat;
+            data2stat(contrnr).grp = temp_grp2stat;
+            data2stat(contrnr).ses = temp_ses2stat;
+        end
+    end
+    % END CODEX REPLACEMENT
 
     if strcmp(con.testType, 'between')   %FIXME
         for contrnr = 1:2 %length(all_multar)
