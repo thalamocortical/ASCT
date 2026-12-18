@@ -25,29 +25,22 @@ for ms = 1:length(mrisubj)
         copyfile (orygfname, tmpfname);
         mri = ft_read_mri( tmpfname ); %reading mri data
 
-        if exist(fullfile(MRIloadFolder,'mriCoordsys.mat'), 'file')   % if already detemined, read coords from the file - they should be the same for all scans
-            load(fullfile(MRIloadFolder,'mriCoordsys.mat'));
-        else   % determine orientation of axes
-            mriCoordsys = ft_determine_coordsys(mri).coordsys;
-            save(fullfile(MRIloadFolder, 'mriCoordsys.mat'), 'mriCoordsys')
-        end
-
-        % coordsys provided by ft_deteminecoordsys are not recognized by
-        % other FT functions. here's the fix:
-
-        if contains(mriCoordsys, 'ras')
-            fixedCoordsys='itab';
-        elseif contains(mriCoordsys, 'als')
-            fixedCoordsys='ctf';
-        elseif contains(mriCoordsys, 'rps')
-            fixedCoordsys='paxinos';
+        voxelAxes = niftiVoxelAxes(mri);
+        if isempty(voxelAxes)
+            disp('Please confirm the initial MRI orientation. The header does not establish it unambiguously.');
+            mri = ft_determine_coordsys(mri);
+            if ~isfield(mri, 'coordsys') || isempty(mri.coordsys) || strcmpi(mri.coordsys, 'unknown')
+                error('ASCT:UndeterminedMRIAxes', 'Confirm the MRI orientation before placing fiducials.');
+            end
         else
-            disp('-------------- unknown corrdinate system of MRI scans. only RAS, ALS and RPS orientations are recognized ---------------')
-            error('unknown coordinate system');
+            % NIfTI world axes are RAS even when the voxel axes are stored in another order.
+            mri.coordsys = 'ras';
+            fprintf('Initial MRI voxel directions from the NIfTI header: %s\n', upper(voxelAxes));
         end
 
-        mri.coordsys = fixedCoordsys;
-        rc.mriCoordsys = fixedCoordsys;
+        % Keep the initial scan axes separate from the target used to fit the fiducials.
+        targetCoordsys = getHeadCoordsys(rc, mri.coordsys);
+        fprintf('Fiducial alignment target: %s\n', upper(targetCoordsys));
 
         mri = ft_convert_units(mri, 'mm');
 
@@ -58,7 +51,7 @@ for ms = 1:length(mrisubj)
 
         cfg          = [];
         cfg.method   = 'interactive';
-        cfg.coordsys = fixedCoordsys;
+        cfg.coordsys = targetCoordsys;
 
         pfp = get(0,'defaultfigureposition'); % (prev fig position) temporary increase size of realign win
         maxmon = get(0,'MonitorPositions');
@@ -66,7 +59,7 @@ for ms = 1:length(mrisubj)
         maxmon = maxmon(size(maxmon,1),:); % full monitor or the full second monitor if exist
 
         set(0,'defaultfigureposition',maxmon); % maximize rel window
-        mri_real = ft_volumerealign(cfg, mri); %requires specification of lpa, rpa, nas and positive z-value point
+        mri_real = sc_ft_volumerealign(cfg, mri); %requires specification of lpa, rpa, nas and positive z-value point
         set(0,'defaultfigureposition',pfp); % get back to previous fig params
 
         transform_vox2itab = mri_real.transform;
@@ -115,7 +108,7 @@ for ms = 1:length(mrisubj)
         cfg          = [];
         cfg.method   = 'interactive';
         cfg.coordsys = 'acpc';
-        mri_acpc     = ft_volumerealign(cfg, mri_real);
+        mri_acpc     = sc_ft_volumerealign(cfg, mri_real);
 
         transform_vox2acpc = mri_acpc.transform;
 
@@ -463,3 +456,73 @@ end
 % hold on;
 % ft_plot_sens(sens_acpc1, 'label', 'on', 'elecshape', 'disc', 'facecolor', 'red');
 % hold on;
+
+
+end
+
+
+function axes = niftiVoxelAxes(mri)
+axes = '';
+if ~isfield(mri, 'hdr') || ~isstruct(mri.hdr) || ~isfield(mri.hdr, 'niftihdr')
+    return
+end
+hdr = mri.hdr.niftihdr;
+if ~all(isfield(hdr, {'qform_code', 'sform_code', 'qform', 'sform'}))
+    return
+end
+
+codes = [hdr.qform_code, hdr.sform_code];
+if ~any(ismember(codes, [1 3 4]))
+    % An aligned-anatomical code alone does not establish the world axis convention.
+    return
+end
+
+activeAxes = affineVoxelAxes(mri.transform);
+if isempty(activeAxes)
+    return
+end
+forms = {hdr.qform, hdr.sform};
+for form = find(codes > 0)
+    if ~strcmp(affineVoxelAxes(forms{form}), activeAxes)
+        return
+    end
+end
+axes = activeAxes;
+end
+
+
+function axes = affineVoxelAxes(transform)
+axes = '';
+if ~isequal(size(transform), [4 4]) || any(~isfinite(transform(:)))
+    return
+end
+basis = transform(1:3, 1:3);
+if rcond(basis) < 1e-6
+    return
+end
+directions = basis ./ vecnorm(basis);
+[magnitudes, order] = sort(abs(directions), 1, 'descend');
+worldAxes = order(1,:);
+if numel(unique(worldAxes)) ~= 3 || any(magnitudes(1,:) - magnitudes(2,:) < 1e-3)
+    return
+end
+
+positive = 'ras';
+negative = 'lpi';
+axes = positive(worldAxes);
+reversed = directions(sub2ind([3 3], worldAxes, 1:3)) < 0;
+axes(reversed) = negative(worldAxes(reversed));
+end
+
+
+function coordsys = getHeadCoordsys(rc, scanCoordsys)
+if isfield(rc, 'headCoordsys') && ~isempty(rc.headCoordsys)
+    coordsys = lower(char(rc.headCoordsys));
+elseif strcmpi(rc.dataFormat, 'ctf') || contains(scanCoordsys, 'als')
+    coordsys = 'ctf';
+elseif contains(scanCoordsys, 'rps')
+    coordsys = 'paxinos';
+else
+    coordsys = 'itab';
+end
+end

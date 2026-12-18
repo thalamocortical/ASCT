@@ -351,10 +351,16 @@ coordsys  = [];
 
 if any(strcmp(cfg.method, {'fiducial', 'interactive'}))
   switch cfg.coordsys
-    case {'ctf', '4d', 'bti', 'eeglab', 'neuromag', 'itab', 'yokogawa', 'asa'}
-      fidlabel  = {'nas', 'lpa', 'rpa', 'in', 'zpoint'};
-      fidletter = {'n', 'l', 'r', 'i', 'z'};
-      fidexplanation1 = '      press n for nas, l for lpa, i for inion, r for rpa';
+    case {'ctf', '4d', 'bti', 'eeglab', 'eeglab-hj', 'neuromag', 'itab', 'yokogawa', 'asa'}
+      if ft_getopt(cfg, 'asctIncludeInion', true)
+        fidlabel  = {'nas', 'lpa', 'rpa', 'in', 'zpoint'};
+        fidletter = {'n', 'l', 'r', 'i', 'z'};
+        fidexplanation1 = '      press n for nas, l for lpa, i for inion, r for rpa';
+      else
+        fidlabel  = {'nas', 'lpa', 'rpa', 'zpoint'};
+        fidletter = {'n', 'l', 'r', 'z'};
+        fidexplanation1 = '      press n for nas, l for lpa, r for rpa';
+      end
       fidexplanation2 = '      press z for an extra control point that should have a positive z-value';
     case 'acpc'
       fidlabel  = {'ac', 'pc', 'xzpoint', 'right'};
@@ -1461,7 +1467,8 @@ if opt.init
     end
 
     % if realigning, plotting is done in voxel space
-    ft_plot_ortho(opt.ana, 'transform', eye(4), 'coordsys', coordsys, 'location', [xi yi zi], 'style', 'subplot', 'parents', [h1 h2 h3], 'update', opt.update, 'doscale', false, 'clim', opt.clim);
+    % Bypass nearest-neighbor slice reshaping, which can scramble rectangular volumes.
+    ft_plot_ortho(opt.ana, 'transform', eye(4), 'interpmethod', 'linear', 'coordsys', coordsys, 'location', [xi yi zi], 'style', 'subplot', 'parents', [h1 h2 h3], 'update', opt.update, 'doscale', false, 'clim', opt.clim);
   else
     % if viewing result, plotting is done in head coordinate system space
     if ~opt.twovol
@@ -1509,7 +1516,8 @@ else
   % update the existing figure
   if ~opt.viewresult
     % if realigning, plotting is done in voxel space
-    ft_plot_ortho(opt.ana, 'transform', eye(4), 'location', [xi yi zi], 'style', 'subplot', 'surfhandle', opt.anahandles, 'update', opt.update, 'doscale', false, 'clim', opt.clim);
+    % Bypass nearest-neighbor slice reshaping, which can scramble rectangular volumes.
+    ft_plot_ortho(opt.ana, 'transform', eye(4), 'interpmethod', 'linear', 'location', [xi yi zi], 'style', 'subplot', 'surfhandle', opt.anahandles, 'update', opt.update, 'doscale', false, 'clim', opt.clim);
   else
     % if viewing result, plotting is done in head coordinate system space
     if ~opt.twovol
