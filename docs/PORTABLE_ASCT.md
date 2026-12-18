@@ -81,7 +81,7 @@ resource fingerprints and execution provenance.
 Numerical acceptance requires comparison against the
 previously validated reference outputs.
 
-See docs/validation/M3/README.md for the original
+See the historical M3 validation documentation at Git revision 7a62e55 for the original
 regression evidence.
 
 ## Limitations
@@ -232,10 +232,10 @@ were not included in the generic fresh-run acceptance.
 
 ### Validation scope
 
-See docs/validation/GENERIC_CAMPAIGN/README.md for the
+See the historical generic campaign validation at Git revision 7a62e55 for the
 execution acceptance of STEP0, STEP8 and STEP10.
 
-See docs/validation/M3/README.md for the reference numerical
+See the historical M3 validation documentation at Git revision 7a62e55 for the reference numerical
 reproducibility and execution-order checks.
 
 The extension validates experiment orchestration and

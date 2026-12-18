@@ -28,7 +28,7 @@ report = sc_runCampaign(scenario_multiverse_demo_v1());
 Before a heavy campaign, run the fast architecture checks:
 
 ```matlab
-run('configs/runs/run_all_architecture_tests.m')
+% Historical architecture tests: Git revision 7a62e55
 ```
 
 Simulation campaigns use an explicitly configured read-only anatomy pack and
