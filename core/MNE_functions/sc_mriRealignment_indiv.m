@@ -149,6 +149,8 @@ for ms = 1:length(mrisubj)
     MRIloadFolder = char(fullfile( rc.expFolder, rc.mriRawFolder, mriname ));
     SCfolder = char(fullfile( rc.expFolder, rc.mriRawFolder, mriname, 'SC'));
 
+    clear simbiomesh
+
     %% segmentation of realigned (acpc) T1
 
     disp(['DS:', mriname, '; Segmenting of ACPC T1'])
@@ -193,26 +195,14 @@ for ms = 1:length(mrisubj)
         cfg        = [];
         switch loc.headmodelMethod
             case {'simbio'}
-                cfg.shift  = 0.3;
-                cfg.method = 'hexahedral';
-                if ~exist(fullfile(SCfolder, 'simbiomesh.mat'), 'file') || loc.reslice
-                    if loc.reslice
-                        mri_acpc_seg = ft_volumereslice([], mri_acpc_seg);
-                    end
-                    simbiomesh = ft_prepare_mesh(cfg,mri_acpc_seg);  %additional mesh needed for simbio
-                    save(fullfile(SCfolder, 'simbiomesh.mat'), 'simbiomesh')
-                else
-                    load(fullfile(SCfolder, 'simbiomesh.mat'));
-                end
-                cfg = [];
-                cfg.method = loc.headmodelMethod;
-                cfg.conductivity = [0.33 0.14 1.79 0.01 0.43];   % order follows mesh.tissuelabel
+                meshFile = fullfile(SCfolder, 'simbiomesh.mat');
                 try
-                    headmodel_indiv_acpc = ft_prepare_headmodel(cfg, simbiomesh);
+                    [headmodel_indiv_acpc, simbiomesh] = buildSimbioHeadmodel( ...
+                        mri_acpc_seg, meshFile, loc.reslice, mriname);
                     headmodelok = 1;
-                catch
-                    disp('ERROR: headmodel not created!')
-                    headmodelok = 0;
+                catch err
+                    fprintf(2, 'ERROR: SimBio headmodel not created for %s. %s\n', mriname, err.message);
+                    continue
                 end
             case {'openmeeg', 'dipoli', 'bemcp'}
                 cfg.method = loc.headmodelMethod;
@@ -248,7 +238,13 @@ for ms = 1:length(mrisubj)
         % end
 
         if headmodelok
-            save( fullfile(SCfolder, 'headmodel_indiv_acpc.mat'), 'headmodel_indiv_acpc');
+            headmodelFile = fullfile(SCfolder, 'headmodel_indiv_acpc.mat');
+            if strcmp(loc.headmodelMethod, 'simbio')
+                save(meshFile, 'simbiomesh');
+                save(headmodelFile, 'headmodel_indiv_acpc', '-v7.3');
+            else
+                save(headmodelFile, 'headmodel_indiv_acpc');
+            end
         end
     else
         disp('Headmodel found. Skipping.');
@@ -259,7 +255,22 @@ for ms = 1:length(mrisubj)
 
     %% coregister the electrodes to the ACPC system using fiducials
 
-    if ~exist (fullfile(SCfolder, 'sens_acpc.mat'))
+    sensAcpcFile = fullfile(SCfolder, 'sens_acpc.mat');
+    realignSensors = ~isfile(sensAcpcFile);
+    if ~realignSensors && rc.eeg && ~isempty(rc.elecRealPos)
+        digitizedFile = fullfile(rc.expFolder, rc.elecRealPos, [mriname '.mat']);
+        alignmentInputs = {digitizedFile, fullfile(SCfolder, 'mri_real.mat'), ...
+            fullfile(SCfolder, 'mri_acpc.mat'), fullfile(SCfolder, 'headmodel_indiv_acpc.mat')};
+        if strcmp(loc.headmodelMethod, 'simbio')
+            alignmentInputs{end+1} = fullfile(SCfolder, 'simbiomesh.mat');
+        end
+        realignSensors = digitizedAlignmentIsStale(sensAcpcFile, alignmentInputs);
+        if realignSensors
+            fprintf('Rebuilding stale digitized EEG alignment for %s.\n', mriname);
+        end
+    end
+
+    if realignSensors
 
         if rc.eeg  
 
@@ -279,51 +290,30 @@ for ms = 1:length(mrisubj)
                 labels(length(labels)+1)={'RPA'};
                 labels(length(labels)+1)={'Nz'};
 
-                sens_origpos = sc_readSensors(rc, labels);
+                sens_origpos = sc_readSensors(rc, labels, mriname);
 
-                %% recalculate fiducial coordinates to itab system
+                % Match the digitized landmarks to the MRI fiducials in ACPC.
+                digitizedFiducials = sc_trim_sens({'Nz', 'LPA', 'RPA'}, sens_origpos);
+                if ~isfield(digitizedFiducials, 'label') || numel(digitizedFiducials.label) ~= 3 || ...
+                        any(cellfun(@isempty, digitizedFiducials.label))
+                    error('ASCT:MissingDigitizedFiducials', ...
+                        'Subject %s needs digitized NAS, LPA and RPA to align electrodes.', mriname);
+                end
+                targetPositions = getAcpcFiducials(SCfolder);
 
-                % determine the same marker locations in voxel coordinates, e.g., [57,127,15])
-
-                if ~exist ("mri_real","var"); load(fullfile(SCfolder, 'mri_real.mat')); end
-                if ~exist ("transform_vox2itab","var"); load(fullfile(SCfolder, 'transform_vox2itab.mat')); end
-
-
-                mri_vox_Nas = mri_real.cfg.fiducial.nas;  % fiducials saved in mri structure expressed in voxels
-                mri_vox_LPA = mri_real.cfg.fiducial.lpa;
-                mri_vox_RPA = mri_real.cfg.fiducial.rpa;
-
-                % transform voxel indices to itab head coordinates  (similar to: transform_vox2itab * vox_Nas [with added '1' line)
-                mri_real_nas          = ft_warp_apply(transform_vox2itab, mri_vox_Nas, 'homogenous'); % nasion
-                mri_real_lpa          = ft_warp_apply(transform_vox2itab, mri_vox_LPA, 'homogenous'); % Left preauricular
-                mri_real_rpa          = ft_warp_apply(transform_vox2itab, mri_vox_RPA, 'homogenous'); % Right preauricular
-
-                % fiducials in itab coords
-                fid_acpc.elecpos = [mri_real_nas; mri_real_lpa; mri_real_rpa];
-                fid_acpc.chanpos = fid_acpc.elecpos;
-                fid_acpc.label = {'nas'; 'lpa'; 'rpa'};
-                fid_acpc.unit  = 'mm';
-
-
-                cprintf('*magenta', 'Using digitized real position of sensors for realignment with T1 scan...');
+                cprintf('*magenta', 'Using digitized electrode positions for ACPC realignment...');
                 cfg = [];
-                cfg.method    = 'fiducial';   % rigid transform of realistic elec pos
-                cfg.elec      = sens_origpos;
-                cfg.fiducial = {'nas', 'lpa', 'rpa'};
+                cfg.method = 'fiducial';
+                cfg.elec = sens_origpos;
+                cfg.fiducial = digitizedFiducials.label(:).';
                 cfg.casesensitive = 'no';
                 cfg.feedback = 'yes';
-                cfg.target.pos(1,:) = [fid_acpc.chanpos(1,1) fid_acpc.chanpos(1,2) fid_acpc.chanpos(1,3) ];     % location of the nose
-                cfg.target.pos(2,:) = [fid_acpc.chanpos(2,1) fid_acpc.chanpos(2,2) fid_acpc.chanpos(2,3) ];     % location of the left ear
-                cfg.target.pos(3,:) = [fid_acpc.chanpos(3,1) fid_acpc.chanpos(3,2) fid_acpc.chanpos(3,3) ];     % location of the right ear
-                try  % try realigment with different names of fiducials
-                    cfg.target.label = {'Nz', 'LPA', 'RPA'};
-                    sens_acpc = ft_electroderealign(cfg);
-                catch
-                    cfg.target.label = {'nas', 'lpa', 'rpa'};
-                    sens_acpc = ft_electroderealign(cfg);
-                end
-
-                % sc_realplot(headmodel_indiv_itab, sens_acpc, fid_itab, fullfile(SCfolder, 'elecrealignment_itab.fig'));
+                cfg.target.label = digitizedFiducials.label(:);
+                cfg.target.elecpos = targetPositions;
+                cfg.target.chanpos = targetPositions;
+                cfg.target.unit = 'mm';
+                cfg.target.coordsys = 'acpc';
+                sens_acpc = ft_electroderealign(cfg);
 
             else     % warping standard 10-20 electrodes to indiv head using SPM deformation field from normalizing T1 to template
 
@@ -349,6 +339,13 @@ for ms = 1:length(mrisubj)
             cfg = [];
             cfg.method    = 'project';   %projected onto realistic headshape
             cfg.elec      = sens_acpc1;
+            if ~isempty(rc.elecRealPos)
+                % Project electrodes to the scalp and retain the rigidly aligned landmarks.
+                isFiducial = ismember(lower(string(sens_acpc1.label)), ...
+                    lower(string(digitizedFiducials.label)));
+                cfg.channel = sens_acpc1.label(~isFiducial);
+                cfg.keepchannel = 'yes';
+            end
             if strcmp(loc.headmodelMethod, 'dipoli'); cfg.headshape = headmodel_indiv_acpc.bnd(1); end    %points at skin layer
             if strcmp(loc.headmodelMethod, 'openmeeg'); cfg.headshape = headmodel_indiv_acpc.bnd(1); end    %points at skin layer
             if strcmp(loc.headmodelMethod, 'bemcp'); cfg.headshape = headmodel_indiv_acpc.bnd(3); end
@@ -435,7 +432,7 @@ for ms = 1:length(mrisubj)
             if isfield(sens_acpc, 'elecpos'); sens_acpc = rmfield(sens_acpc, 'elecpos'); end
         end
 
-        save (fullfile(SCfolder, 'sens_acpc.mat'), 'sens_acpc' );
+        save(sensAcpcFile, 'sens_acpc');
 
     else
         disp('realigned sensors file found. Skipping realignment..');
@@ -458,6 +455,93 @@ end
 % hold on;
 
 
+end
+
+
+function stale = digitizedAlignmentIsStale(sensorsFile, alignmentInputs)
+saved = load(sensorsFile, 'sens_acpc');
+stale = ~isfield(saved, 'sens_acpc') || ~isfield(saved.sens_acpc, 'coordsys') || ...
+    ~strcmpi(saved.sens_acpc.coordsys, 'acpc');
+if stale
+    return
+end
+
+sensorInfo = dir(sensorsFile);
+for input = 1:numel(alignmentInputs)
+    inputInfo = dir(alignmentInputs{input});
+    if ~isempty(inputInfo) && inputInfo.datenum > sensorInfo.datenum
+        stale = true;
+        return
+    end
+end
+end
+
+
+function positions = getAcpcFiducials(SCfolder)
+saved = load(fullfile(SCfolder, 'mri_real.mat'), 'mri_real');
+mriReal = saved.mri_real;
+saved = load(fullfile(SCfolder, 'mri_acpc.mat'), 'mri_acpc');
+mriAcpc = saved.mri_acpc;
+
+fiducials = mriReal.cfg.fiducial;
+fiducialVoxels = double([fiducials.nas; fiducials.lpa; fiducials.rpa]);
+% FieldTrip stores the affine of the working grid in transformorig. Use
+% the change between its affines so a voxel permutation cannot move the fiducials.
+initialToAcpc = mriAcpc.transform / mriAcpc.transformorig;
+positions = ft_warp_apply(initialToAcpc * mriReal.transform, fiducialVoxels, 'homogeneous');
+end
+
+
+function [headmodel, mesh] = buildSimbioHeadmodel(segmentation, meshFile, forceRemesh, subject)
+shifts = [0.3, 0.15, 0];
+meshCfg = struct('method', 'hexahedral', 'shift', shifts(1));
+mesh = [];
+if isfile(meshFile) && ~forceRemesh
+    cached = load(meshFile, 'simbiomesh');
+    if isfield(cached, 'simbiomesh') && isfield(cached.simbiomesh, 'cfg') && ...
+            isfield(cached.simbiomesh.cfg, 'shift') && isequal(cached.simbiomesh.cfg.shift, meshCfg.shift)
+        mesh = cached.simbiomesh;
+    end
+    clear cached
+end
+for attempt = 1:numel(shifts)
+    meshCfg.shift = shifts(attempt);
+    if isempty(mesh)
+        mesh = ft_prepare_mesh(meshCfg, segmentation);
+    end
+
+    try
+        headmodel = prepareSimbioModel(mesh);
+        break
+    catch err
+        if attempt == numel(shifts) || ...
+                ~strcmp(err.message, 'Elements have wrong orientation or are degenerated')
+            rethrow(err);
+        end
+
+        fprintf('SimBio rejected mesh shift %g for %s. Retrying with shift %g.\n', ...
+            meshCfg.shift, subject, shifts(attempt + 1));
+        mesh = [];
+    end
+end
+
+headmodel.cfg.asctMeshShift = meshCfg.shift;
+fprintf('SimBio headmodel for %s used mesh shift %g.\n', subject, meshCfg.shift);
+end
+
+
+function headmodel = prepareSimbioModel(mesh)
+tissues = ["csf", "gray", "scalp", "skull", "white"];
+conductivities = [1.79, 0.33, 0.43, 0.01, 0.14]; % Siemens per meter.
+meshLabels = lower(strip(string(mesh.tissuelabel)));
+[known, order] = ismember(meshLabels, tissues);
+if ~all(known(:))
+    error('ASCT:UnknownSimbioTissue', 'No conductivity defined for: %s.', ...
+        strjoin(cellstr(meshLabels(~known)), ', '));
+end
+
+cfg = struct('method', 'simbio', 'conductivity', conductivities(order));
+headmodel = ft_prepare_headmodel(cfg, mesh);
 end
 
 

@@ -6,7 +6,12 @@
 
 function sens_origpos = sc_readSensors(rc, varargin)
 
-if ~isempty(varargin); labels = varargin{1}; end
+if ~isempty(varargin);
+    labels = varargin{1};
+    if ~isempty(varargin{2})
+        mriname = varargin{2};
+    end
+end
 
 if ~isempty(rc.elecRealPos)  %digitized electrodes
     tmpdata = load(fullfile(rc.expFolder, rc.elecRealPos, strcat(mriname,'.mat')));
@@ -21,8 +26,8 @@ else  % no digitized electrodes
     else  % sensor description read from external file
         tmpdata = load(fullfile(rc.prevFolder, rc.sensMatFile));
     end
+    sens_origpos = tmpdata.sens;
 end
-sens_origpos = tmpdata.sens;
 if exist('labels')
     sens_origpos = sc_trim_sens(labels, sens_origpos);  %MNI coords
 end
